@@ -1,7 +1,15 @@
 """Similar players with the learned distance, and why they are similar.
 
-The vectors are stored in pgvector (player_style_vectors); the features behind them are kept as
-numbers so that a match can be explained by area of the game.
+The vectors are stored in pgvector (player_style_vectors), one per player and regular season; the
+features behind them are kept as numbers so that a match can be explained by area of the game. A
+playoff scope uses the regular season of its year.
+
+Two spans:
+  season   one season against the same season (pgvector search, `neighbours`)
+  seasons  every season up to the scope's, the latest counting most (`blended`): a player is the
+           weighted mean of his seasons, with weight decay^(seasons back) x minutes / (minutes + prior).
+           decay and prior were measured by training/train_similarity_seasons.py: the mix that best
+           finds a player's own next season (a quarter for the season before, then a sixteenth).
 """
 
 from __future__ import annotations
@@ -14,8 +22,8 @@ from app.services import league_data as data
 from app.services.cache import cached, rows
 from app.services.query_embedding_service import to_literal
 from app.services.question_reader import Query, sum_players
-from app.services.style_model import FEATURES, GROUPS, NAMES, features, load_model, project, qualified, similarity
-from app.core.config import ACTIVE_SEASON_SQL
+from app.services.style_model import FEATURES, GROUPS, NAMES, features, load_model, project, project_z, qualified, similarity, standardise
+from app.core.scope import SEASONS, scope, use_scope
 
 KINDS = ("overall", "style")
 PERCENT = {"ts", "two_pct", "three_pct", "ft_pct", "three_rate", "ast_share", "tov_rate"}
@@ -32,7 +40,7 @@ def compute(db) -> pd.DataFrame:
 def table(db) -> pd.DataFrame:
     """Stored features and vectors, one row per player."""
     def load():
-        found = rows(db, text(f"select player_id, qualified, features, overall::text as overall, style::text as style, archetype from player_style_vectors where season = {ACTIVE_SEASON_SQL}"))
+        found = rows(db, text(f"select player_id, qualified, features, overall::text as overall, style::text as style, archetype from player_style_vectors where season = {scope().sql}"))
         frame = pd.DataFrame([{"player_id": r["player_id"], "qualified": r["qualified"], "archetype": r["archetype"], "x": np.array([r["features"][n] for n in NAMES]), **{k: np.array(r[k].strip("[]").split(","), dtype=float) for k in KINDS}} for r in found])
         return frame.set_index("player_id", drop=False)
 
@@ -42,7 +50,7 @@ def table(db) -> pd.DataFrame:
 def rows_for_index(db) -> list[tuple]:
     frame = compute(db)
     x = frame[NAMES].to_numpy()
-    vectors = {k: project(x, k) for k in KINDS}
+    vectors = {k: project(x, k, scope().season) for k in KINDS}
     labels = archetypes(vectors["overall"], x)
     return [
         (int(i), bool(frame.qualified.iloc[n]), {name: round(float(v), 6) for name, v in zip(NAMES, x[n])}, to_literal(vectors["overall"][n]), to_literal(vectors["style"][n]), labels[n] if frame.qualified.iloc[n] else None)
@@ -55,13 +63,13 @@ def rows_for_index(db) -> list[tuple]:
 # a group the model renames after retraining keeps its generated name.
 ROLE_NAMES = {
     "High usage, many shots, scoring": "Shot creator",
-    "Pass first, passing, pull-ups": "Playmaker",
-    "Driving, layups, steals": "Slasher",
+    "Pass first, passing, driving": "Playmaker",
+    "Driving, shots in the lane, draws fouls": "Slasher",
     "Cutting, tip-ins and putbacks, offensive rebounds": "Rim runner",
-    "Efficient inside, corner threes, spot-up shooting": "Stretch big",
-    "Corner threes, heavy minutes, spot-up shooting": "Spot-up wing",
+    "Physical, tip-ins and putbacks, shot blocking": "Hustle big",
+    "Corner threes, fast breaks, spot-up shooting": "Spot-up wing",
     "Shoots mostly threes, shoots from far, wing threes": "Floor spacer",
-    "Draws fouls, defensive rebounds, fadeaways": "Interior force",
+    "Defensive rebounds, hooks, fadeaways": "Interior force",
 }
 
 
@@ -69,7 +77,7 @@ def role_name(archetype: str | None) -> str | None:
     return ROLE_NAMES.get(archetype, archetype) if archetype else None
 
 
-def archetypes(vectors: np.ndarray, x: np.ndarray) -> list[str]:
+def archetypes(vectors: np.ndarray, x: np.ndarray | None = None) -> list[str]:
     model = load_model()
     centres = model["centres"]
     nearest = ((vectors[:, None, :] - centres[None, :, :]) ** 2).sum(axis=2).argmin(axis=1)
@@ -94,7 +102,7 @@ def neighbours(db, player_id: int, kind: str = "overall", limit: int = 10, min_a
     db.execute(text("set local hnsw.ef_search = 100"))
     found = rows(db, text(f"""
         select v.player_id, v.archetype, v.{kind} <-> me.{kind} as distance, d.content, d.title, d.entity, d.kind, d.season, d.player_ids, d.team_ids
-        from (select * from player_style_vectors where player_id = :me and season = {ACTIVE_SEASON_SQL}) me
+        from (select * from player_style_vectors where player_id = :me and season = {scope().sql}) me
         join player_style_vectors v on true
         join rag_documents d on d.kind = 'player_season' and d.entity = 'player:' || v.player_id and d.season = v.season
         where {' and '.join(conditions)} order by v.{kind} <-> me.{kind} limit :limit
@@ -113,13 +121,21 @@ def shown(name: str, value: float) -> tuple[float, bool]:
     return (value * 100, True) if name in PERCENT else (value, False)
 
 
-def explain(db, a: int, b: int) -> dict:
+def explain(db, a: int, b: int, span: str = "season") -> dict:
     """Closeness by area of the game, and the features that bring two players together or apart."""
-    frame, model = table(db), load_model()
+    if span == "seasons":
+        frame = blended(db)
+        if a not in frame.index or b not in frame.index:
+            return {"areas": [], "alike": [], "apart": []}
+        return _explain(frame.at[a, "x"], frame.at[b, "x"], frame.at[a, "z"], frame.at[b, "z"])
+    frame = table(db)
     if a not in frame.index or b not in frame.index:
         return {"areas": [], "alike": [], "apart": []}
     xa, xb = frame.at[a, "x"], frame.at[b, "x"]
-    za, zb = (np.clip((x - model["mean"]) / model["spread"], -4, 4) for x in (xa, xb))
+    return _explain(xa, xb, standardise(xa, scope().season), standardise(xb, scope().season))
+
+
+def _explain(xa, xb, za, zb) -> dict:
     items = []
     for i, name in enumerate(NAMES):
         group, label = FEATURES[name]
@@ -139,8 +155,77 @@ def explain(db, a: int, b: int) -> dict:
     return {"areas": areas, "alike": [slim(d) for d in alike], "apart": [slim(d) for d in apart]}
 
 
+# ------------------------------------------------------------------ several seasons
+
+def seasons_up_to() -> list[str]:
+    """The regular seasons held up to the scope's, newest first."""
+    return [s for s in sorted(SEASONS, reverse=True) if s <= scope().season]
+
+
+def blended(db) -> pd.DataFrame:
+    """One row per player of the scope's season: his seasons up to it, mixed with the learned weights.
+    x (features, for showing), z (against each season's league), overall and style vectors, archetype,
+    and `seasons`: which seasons were used and how much each one counts."""
+    def load():
+        seasons = seasons_up_to()
+        model = load_model()
+        decay, prior = float(model["decay"]) if "decay" in model else 0.25, float(model["minutes_prior"]) if "minutes_prior" in model else 1000.0
+        found = rows(db, text("""
+            select v.player_id, v.season, v.features, coalesce(s.games_played, 0) * coalesce(s.minutes, 0) as minutes
+            from player_style_vectors v left join player_season_stats s on s.player_id = v.player_id and s.season = v.season
+            where v.season = any(:seasons) and v.qualified"""), {"seasons": seasons})
+        with use_scope(scope().season):
+            here = set(data.people(db).index)
+        by_player: dict[int, list] = {}
+        for r in found:
+            if r["player_id"] in here:
+                by_player.setdefault(r["player_id"], []).append(r)
+        out = []
+        for player, own in by_player.items():
+            x = np.vstack([np.array([r["features"][n] for n in NAMES]) for r in own])
+            z = np.vstack([standardise(x[k], r["season"]) for k, r in enumerate(own)])
+            weight = np.array([decay ** seasons.index(r["season"]) * (float(r["minutes"]) / (float(r["minutes"]) + prior) if prior else 1.0) for r in own])
+            weight = weight / weight.sum()
+            mixed_z = weight @ z
+            out.append({"player_id": player, "x": weight @ x, "z": mixed_z, "overall": project_z(mixed_z[None, :], "overall")[0], "style": project_z(mixed_z[None, :], "style")[0],
+                        "seasons": sorted(((r["season"], round(float(w), 3)) for r, w in zip(own, weight)), reverse=True)})
+        frame = pd.DataFrame(out).set_index("player_id", drop=False) if out else pd.DataFrame(columns=["player_id", "x", "z", "overall", "style", "seasons"])
+        frame["archetype"] = archetypes(np.vstack(frame["overall"].to_list()), None) if len(frame) else []
+        return frame
+
+    with use_scope(scope().season):  # vectors exist for regular seasons
+        return cached("style_blended", load)
+
+
+def neighbours_blended(db, player_id: int, kind: str = "overall", limit: int = 10, min_age=None, max_age=None, position=None, is_active=None, team_id=None) -> list[dict]:
+    """Nearest players over several seasons, with the same filters as `neighbours`."""
+    if kind not in KINDS:
+        raise ValueError("unknown kind of similarity")
+    frame = blended(db)
+    if player_id not in frame.index:
+        return []
+    with use_scope(scope().season):
+        folk = data.people(db)
+    others = frame[frame.player_id != player_id].join(folk[["age", "position", "team", "is_active"]], how="inner")
+    if min_age is not None:
+        others = others[others.age >= min_age]
+    if max_age is not None:
+        others = others[others.age <= max_age]
+    if position and position.strip():
+        others = others[others.position.str.lower().str.contains(position.strip().lower(), regex=False)]
+    if is_active is not None:
+        others = others[others.is_active == is_active]
+    if team_id is not None:
+        others = others[others.team == team_id]
+    if not len(others):
+        return []
+    distance = np.sqrt(((np.vstack(others[kind].to_list()) - frame.at[player_id, kind]) ** 2).sum(axis=1))
+    order = np.argsort(distance)[:limit]
+    return [{"player_id": int(others.index[n]), "archetype": others.archetype.iloc[n], "distance": float(distance[n]), "similarity": float(similarity(distance[n], kind)),
+             "seasons": others.seasons.iloc[n]} for n in order]
+
+
 def matrix(db, kind: str = "overall") -> tuple[list[int], np.ndarray]:
-    """Vectors of all qualified players, for scoring many candidates at once."""
-    frame = table(db)
-    frame = frame[frame.qualified]
+    """Vectors of every player of the season over his seasons (blended), for scoring many candidates at once."""
+    frame = blended(db)
     return list(frame.player_id), np.vstack(frame[kind].to_list())

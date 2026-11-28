@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSeasonView } from '../season';
 import type { CSSProperties } from 'react';
 import { useApp } from '../AppContext';
 import { Avatar } from '../components/Avatar';
@@ -19,6 +20,7 @@ const monthName = (key: string) => new Date(`${key}-01T00:00:00`).toLocaleDateSt
 
 export function Games() {
   const { byId, openGame } = useApp();
+  const season = useSeasonView();
   const teams = useTeamList();
   const names = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
   const { data, error } = useApi<GameSummary[]>('/games');
@@ -46,7 +48,7 @@ export function Games() {
   const cardStyle = (g: GameSummary) => { const [a, h] = matchColors(g.away_id, g.home_id); return { '--away': a.glow, '--home': h.glow } as CSSProperties; };
   return (
     <>
-      <PageHead title="Games" intro="Every game of the 2024-25 regular season, with full box scores." />
+      <PageHead title="Games" intro={`Every game of the ${season.long}, with full box scores.`} />
       <div className="filter-bar">
         <TeamSelect value={team} onChange={setTeam} by="id" />
         <Dropdown label="Month" value={when} options={[{ value: '', label: 'Whole season' }, ...months.map((m) => ({ value: m, label: monthName(m) }))]} onChange={setWhen} />

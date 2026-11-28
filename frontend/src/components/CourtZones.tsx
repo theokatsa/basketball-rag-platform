@@ -113,7 +113,9 @@ export function useLeagueZones(): ZoneMap | null {
   return useMemo(() => (data ? toZoneMap(data) : null), [data]);
 }
 
-type LayerProps = { zones: ZoneMap; league: ZoneMap | null; hover?: string | null; selected?: string | null; onHover?: (key: string | null) => void; onSelect?: (key: string) => void };
+/** byValue: colour each zone by the points a shot there is worth against the average shot (for the whole league's
+ * numbers, where comparing with the league itself would make every zone the same neutral grey). */
+type LayerProps = { zones: ZoneMap; league: ZoneMap | null; hover?: string | null; selected?: string | null; onHover?: (key: string | null) => void; onSelect?: (key: string) => void; byValue?: boolean };
 
 /** The zone under the pointer, from court coordinates: the same rule that counts the shots. */
 function zoneAt(event: MouseEvent<SVGElement>): string | null {
@@ -129,11 +131,16 @@ const BACK: [string, ReactNode][] = [['deep', <rect x={-250} y={89.5} width={500
 const CORNERS: [string, ReactNode][] = [['corner-L', <rect x={-250} y={-52} width={30} height={141.5} />], ['corner-R', <rect x={220} y={-52} width={30} height={141.5} />]];
 
 /** The coloured half court: zone shapes, court lines and labels. */
-export function ZoneLayer({ zones, league, hover, selected, onHover, onSelect }: LayerProps) {
+export function ZoneLayer({ zones, league, hover, selected, onHover, onSelect, byValue }: LayerProps) {
   const id = useId().replace(/:/g, '');
+  const worth = (key: string) => (isThreeZone(key) ? 3 : 2);
+  const all = [...zones.entries()].reduce((sum, [key, z]) => ({ att: sum.att + z.att, points: sum.points + z.made * worth(key) }), { att: 0, points: 0 });
+  const averageShot = all.att ? all.points / all.att : 1;
+  /** Points per shot against the average shot: a quarter of a point either way is the full colour. */
+  const valueFill = (key: string) => { const z = zones.get(key); return z && z.att >= MIN_ATTEMPTS ? heat(((z.made * worth(key)) / z.att - averageShot) / 0.25) : '#232326'; };
   const group = (key: string, shape: ReactNode) => {
     const state = `${hover === key ? 'lit' : ''} ${selected === key ? 'sel' : ''} ${selected && selected !== key && hover !== key ? 'dim' : ''}`;
-    return <g key={key} fill={fillFor(zoneDiff(zones.get(key), league?.get(key)))} className={`zone-shape ${state}`}>{shape}</g>;
+    return <g key={key} fill={byValue ? valueFill(key) : fillFor(zoneDiff(zones.get(key), league?.get(key)))} className={`zone-shape ${state}`}>{shape}</g>;
   };
   /** A bright outline on top, so a chosen zone never looks like a merely hot one. */
   const outline = (key: string | null | undefined, kind: 'sel' | 'lit') => {
@@ -191,7 +198,7 @@ export function ZoneLayer({ zones, league, hover, selected, onHover, onSelect }:
 }
 
 export function ZoneCourt({ label, picker, ...layer }: LayerProps & { label: string; picker?: boolean }) {
-  return <svg viewBox="-254 -56 508 400" role="img" aria-label={label} className={picker ? 'court-svg zone-picker' : 'court-svg'}><ZoneLayer {...layer} /></svg>;
+  return <svg viewBox="-254 -56 508 400" role="img" aria-label={label} className={`court-svg ${picker ? 'zone-picker' : ''} ${layer.byValue ? 'by-value' : ''}`}><ZoneLayer {...layer} /></svg>;
 }
 
 /** One zone in a list beside the court; hovering it lights the same zone on the court. */

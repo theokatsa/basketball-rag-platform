@@ -15,9 +15,11 @@ from contextlib import contextmanager
 
 from sqlalchemy import text
 
+from app.core.scope import pin_season
 from app.db import engine
 
 SEASON = "2024-25"
+pin_season(SEASON)  # every answer of an evaluation is made for 2024-25, whatever season the site opens on
 TABLES = ["player_box_scores", "team_box_scores", "team_period_scores", "player_advanced_stats", "player_season_stats",
           "shot_charts", "player_matchups", "player_pairs", "player_game_logs", "player_stat_vectors", "player_style_vectors", "rag_documents"]
 

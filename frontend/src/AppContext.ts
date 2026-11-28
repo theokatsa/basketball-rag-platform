@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { PlayerDirectoryRow, PlayerTotals, User, View } from './types';
+import type { PlayerDirectoryRow, PlayerTotals, SortKey, User, View } from './types';
 
 export type BrowseRequest = {
   title: string;
@@ -34,6 +34,10 @@ export type AppData = {
   go: (view: View, id?: number) => void;
   /** Opens a page from the main navigation: fresh, without what it remembered from the last visit. */
   navigate: (view: View) => void;
+  /** Opens the player table with only the season's rookies, sorted by this statistic (points by default). */
+  showRookies: (sort?: SortKey) => void;
+  /** Opens Top players on this statistic, among everyone or only the rookies. */
+  showTop: (stat: SortKey, rookies?: boolean) => void;
   signedIn: (user: User, merge: boolean) => Promise<void>;
   signOut: () => Promise<void>;
 };

@@ -99,7 +99,7 @@ def next_trial(db, visitor: str) -> dict | None:
     left_over = [p for p in regulars if p not in done]
     chance = random.SystemRandom()
     for player in chance.sample(left_over, min(8, len(left_over))):
-        lists = {m: [int(r["player_id"]) for r in get_similar_players(db, int(player), None, LIST_LENGTH, m, "any")] for m in METHODS}
+        lists = {m: [int(r["player_id"]) for r in get_similar_players(db, int(player), None, LIST_LENGTH, m, "any", span="season")] for m in METHODS}
         if len(lists[METHODS[0]]) < LIST_LENGTH or lists[METHODS[0]] == lists[METHODS[1]]:
             continue  # identical lists teach nothing
         order = list(METHODS)

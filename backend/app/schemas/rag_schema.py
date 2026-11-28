@@ -79,3 +79,4 @@ class AskResponse(BaseModel):
     generation_tokens: int = 0
     confidence: float = 0.0  # 0-1, how sure the system is; 0 when it declined or asked back
     signals: dict = {}  # what the confidence was made from
+    season: dict | None = None  # the season and kind of games the answer counts: {season, kind, label}

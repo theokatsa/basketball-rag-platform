@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSeasons } from '../season';
 import { useApi } from '../useApi';
 import { CloseIcon } from './Icons';
 
@@ -7,11 +8,17 @@ type Op = '>=' | '>' | '<=' | '<' | '==';
 export type Condition = { stat: string; basis: Basis; op: Op; value: number };
 export type Measure = { stat: string; basis: 'per_game' | 'total' | 'per_36'; plus: string[]; divide_by: string | null; multiply: number };
 export type StatQuery = {
-  answerable: boolean; reason: string | null; restated: string; topic: 'season' | 'single_game' | 'game_count' | 'other'; entity: 'player' | 'team';
+  answerable: boolean; reason: string | null; restated: string; topic: 'season' | 'single_game' | 'game_count' | 'roster' | 'other'; entity: 'player' | 'team';
   players: string[]; teams: string[]; on_teams: string[]; opponents: string[]; positions: string[]; conference: 'East' | 'West' | null; rookies: boolean;
   home: boolean | null; won: boolean | null; months: number[]; last_games: number | null; conditions: Condition[]; measure: Measure | null;
   operation: 'rank' | 'value' | 'count' | 'average' | 'sum' | 'list' | 'compare'; order: 'highest' | 'lowest'; limit: number;
+  /** Only on the live site, where the database holds several seasons. */
+  season?: string | null; season_type?: 'regular' | 'playoffs' | 'playin'; span?: Span; seasons?: string[];
+  roster?: 'teammates' | 'former_teammates' | 'teams' | 'changed_teams' | 'played_for' | null;
 };
+type Span = 'one' | 'each' | 'all' | 'change';
+const SPANS: [Span, string][] = [['one', 'One season'], ['each', 'Each season'], ['all', 'Seasons added up'], ['change', 'Change between two']];
+const ROSTER_WORDS: Record<string, string> = { teammates: 'teammates', former_teammates: 'former teammates', teams: 'teams played for', changed_teams: 'players who changed teams during a season', played_for: 'players who played for every team named' };
 type Catalog = { player: [string, string][]; team: [string, string][] };
 
 const TOPICS: [StatQuery['topic'], string][] = [['season', 'Season numbers'], ['single_game', 'Single games'], ['game_count', 'Count games']];
@@ -25,6 +32,7 @@ const fromTriple = (v: string) => (v === 'any' ? null : v === 'yes');
 /** The question as the language model read it, as chips a person can change and calculate again. */
 export function QueryEditor({ query, busy, onRun }: { query: StatQuery; busy: boolean; onRun: (q: StatQuery) => void }) {
   const catalog = useApi<Catalog>('/ask/catalog');
+  const seasonList = useSeasons();
   const [draft, setDraft] = useState(query);
   useEffect(() => { setDraft(query); }, [query]);
   const changed = JSON.stringify(draft) !== JSON.stringify(query);
@@ -46,8 +54,39 @@ export function QueryEditor({ query, busy, onRun }: { query: StatQuery; busy: bo
       </div>
     );
   }
+  if (draft.topic === 'roster') {
+    const who = [...draft.players, ...draft.on_teams, ...draft.teams];
+    return <div className="query-editor"><p className="qe-note">Read as a roster question: {ROSTER_WORDS[draft.roster ?? 'teammates']}{who.length ? ` (${who.join(', ')})` : ''}, {draft.seasons?.length ? draft.seasons.join(', ') : draft.season ?? 'every season held'}. Counted from the box scores of every game.</p></div>;
+  }
+  const multi = draft.span !== undefined;
+  const held = (seasonList?.seasons ?? []).map((x) => x.season).sort();
+  const span = draft.span ?? 'one';
+  const toggleSeason = (x: string) => {
+    const chosen = draft.seasons ?? [];
+    const next = chosen.includes(x) ? chosen.filter((c) => c !== x) : [...chosen, x].sort();
+    set({ seasons: span === 'change' ? next.slice(-2) : next });
+  };
   return (
     <form className="query-editor" onSubmit={(e) => { e.preventDefault(); onRun(draft); }}>
+      {multi && (
+        <div className="qe-row">
+          <span className="qe-label">Seasons</span>
+          <select className="control-input" aria-label="Seasons" value={span} onChange={(e) => set({ span: e.target.value as Span, seasons: [] })}>
+            {SPANS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+          </select>
+          {span === 'one' ? (
+            <select className="control-input" aria-label="Season" value={draft.season ?? ''} onChange={(e) => set({ season: e.target.value || null })}>
+              <option value="">Current season{seasonList ? ` (${seasonList.current})` : ''}</option>
+              {[...held].reverse().map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+          ) : (
+            <span className="qe-chips">{held.map((x) => <button type="button" key={x} className="chip" aria-pressed={(draft.seasons ?? []).includes(x)} onClick={() => toggleSeason(x)}>{x}</button>)}<small className="qe-hint">{(draft.seasons ?? []).length ? '' : span === 'change' ? 'none chosen: last season to this one' : 'none chosen: every season'}</small></span>
+          )}
+          <select className="control-input" aria-label="Games" value={draft.season_type ?? 'regular'} onChange={(e) => set({ season_type: e.target.value as StatQuery['season_type'] })}>
+            <option value="regular">Regular season</option><option value="playoffs">Playoffs</option>
+          </select>
+        </div>
+      )}
       <div className="qe-row">
         <span className="qe-label">Kind</span>
         <select className="control-input" aria-label="Kind of question" value={draft.topic} onChange={(e) => set({ topic: e.target.value as StatQuery['topic'] })}>

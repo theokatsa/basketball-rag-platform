@@ -98,6 +98,15 @@ create table if not exists player_views (
 create index if not exists player_views_player on player_views (player_id);
 create index if not exists player_views_user on player_views (user_id, viewed_at);
 
+-- The NBA's own rookies of each season (stats.nba.com, PlayerExperience=Rookie): a player's first season in the
+-- league, which is not always the year his career "starts" (a season lost to injury, a year in the G League Ignite).
+create table if not exists player_rookie_seasons (
+    player_id integer not null references players(id) on delete cascade,
+    season text not null,
+    primary key (player_id, season)
+);
+create index if not exists player_rookie_seasons_season on player_rookie_seasons (season);
+
 alter table team_box_scores enable row level security;
 alter table team_period_scores enable row level security;
 alter table player_box_scores enable row level security;
@@ -107,3 +116,4 @@ alter table player_pairs enable row level security;
 alter table app_users enable row level security;
 alter table app_sessions enable row level security;
 alter table player_views enable row level security;
+alter table player_rookie_seasons enable row level security;

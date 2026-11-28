@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSeasonView } from '../season';
 import { useApp } from '../AppContext';
 import { Avatar } from './Avatar';
 import { PlayerCell } from './Common';
@@ -124,12 +125,13 @@ function Usage({ data, order }: { data: LineupResult; order: number[] }) {
 
 function Chemistry({ data, order }: { data: LineupResult; order: number[] }) {
   const { byId } = useApp();
+  const { season } = useSeasonView();
   const pair = (a: number, b: number) => data.pairs.find((x) => (x.player_a === a && x.player_b === b) || (x.player_a === b && x.player_b === a));
   const last = (id: number) => { const n = byId.get(id)?.full_name ?? ''; return n.split(' ').slice(1).join(' ') || n; };
   const shade = (net: number) => { const a = Math.min(0.85, 0.18 + Math.abs(net) / 14); return net >= 0 ? `rgba(255, 106, 19, ${a})` : `rgba(57, 135, 229, ${a})`; };
   return (
     <section className="panel">
-      <div className="panel-header"><div><h2>Chemistry</h2><p>Real net rating of each pair with both on the court in 2024-25</p></div></div>
+      <div className="panel-header"><div><h2>Chemistry</h2><p>Real net rating of each pair with both on the court in the {season} regular season</p></div></div>
       <div className="lu-matrix" style={{ gridTemplateColumns: `minmax(5.5rem, auto) repeat(${order.length}, minmax(0, 1fr))` }}>
         <span />
         {order.map((id) => { const p = byId.get(id); return p && <span key={id} className="lu-mx-head" title={p.full_name}><Avatar key={p.nba_player_id} name={p.full_name} nbaPlayerId={p.nba_player_id} className="player-thumb" /></span>; })}
@@ -146,7 +148,7 @@ function Chemistry({ data, order }: { data: LineupResult; order: number[] }) {
           </div>
         ))}
       </div>
-      {!data.pairs.length && <p className="lu-foot">None of these players shared the court in 2024-25.</p>}
+      {!data.pairs.length && <p className="lu-foot">None of these players shared the court in the {season} regular season.</p>}
     </section>
   );
 }

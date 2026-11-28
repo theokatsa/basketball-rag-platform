@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.services.insight_service import explain_similarity
 from app.services.league_data import people
 from app.services.retrieval import stat_neighbours
-from app.services.similarity_service import explain, neighbours, table
+from app.services.similarity_service import blended, explain, neighbours, neighbours_blended, table
 from app.services.stat_vectors import SeasonVectors, describe, load_season
 from app.services.text_utils import normalize_name
 
@@ -40,8 +40,11 @@ def search_similar_players(
     is_active: bool | None = None,
     team_id: int | None = None,
     kind: str = "overall",
+    span: str = "seasons",
 ):
-    """kind: "overall" or "style" (learned from shots and box scores) or "production" (twelve averages)."""
+    """kind: "overall" or "style" (learned from shots and box scores) or "production" (twelve averages).
+    span: "seasons" compares players over every season up to this one, the latest counting most;
+    "season" this season alone. The twelve averages are always one season."""
     vectors = load_season(db, season)
     if vectors is None:
         return None
@@ -49,11 +52,14 @@ def search_similar_players(
     if reference_id is None:
         return None
     filters = {"min_age": min_age, "max_age": max_age, "position": position, "is_active": is_active, "team_id": team_id}
+    span = "season" if kind == "production" else span
     if kind == "production":
         found = _by_production(db, vectors, reference_id, limit, **filters)
+    elif span == "seasons":
+        found = neighbours_blended(db, reference_id, kind, limit, **filters)
     else:
         found = neighbours(db, reference_id, kind, limit, **filters)
-    styles = table(db)
+    styles = blended(db) if span == "seasons" else table(db)
     results = []
     for match in found:
         other = match["player_id"]
@@ -72,7 +78,10 @@ def search_similar_players(
                 "is_active": row["is_active"],
                 "shared_traits": vectors.shared_traits(reference_id, other),
                 "archetype": styles.at[other, "archetype"] if other in styles.index else None,
-                **explain(db, reference_id, other),
+                "span": span,
+                "seasons": [{"season": season, "weight": weight} for season, weight in match.get("seasons", [])],
+                "own_seasons": [{"season": season, "weight": weight} for season, weight in styles.at[reference_id, "seasons"]] if span == "seasons" and reference_id in styles.index else [],
+                **explain(db, reference_id, other, span),
                 **(explain_similarity(vectors, reference_id, other) if kind == "production" else {}),
             }
         )
@@ -97,15 +106,15 @@ def _by_production(db, vectors, reference_id, limit, min_age, max_age, position,
 YOUNGER_BY = 3  # seasons
 
 
-def get_similar_players(db: Session, player_id: int, season: str | None = None, limit: int = 5, kind: str = "overall", variant: str = "any"):
+def get_similar_players(db: Session, player_id: int, season: str | None = None, limit: int = 5, kind: str = "overall", variant: str = "any", span: str = "seasons"):
     """variant: "younger" by three years or more, or "better" by overall score."""
     if variant == "any":
-        return search_similar_players(db=db, player_id=player_id, season=season, limit=limit, kind=kind) or []
+        return search_similar_players(db=db, player_id=player_id, season=season, limit=limit, kind=kind, span=span) or []
     folk = people(db)
     if player_id not in folk.index:
         return []
     me = folk.loc[player_id]
     if variant == "younger":
-        return search_similar_players(db=db, player_id=player_id, season=season, limit=limit, kind=kind, max_age=int(me.age) - YOUNGER_BY) or []
-    found = search_similar_players(db=db, player_id=player_id, season=season, limit=60, kind=kind) or []
+        return search_similar_players(db=db, player_id=player_id, season=season, limit=limit, kind=kind, max_age=int(me.age) - YOUNGER_BY, span=span) or []
+    found = search_similar_players(db=db, player_id=player_id, season=season, limit=60, kind=kind, span=span) or []
     return [r for r in found if r["player_id"] in folk.index and (folk.at[r["player_id"], "overall_score"] or 0) > (me.overall_score or 0)][:limit]

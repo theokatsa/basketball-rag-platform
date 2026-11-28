@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { SeasonPicker } from './SeasonPicker';
 import type { ReactNode } from 'react';
 import { useApp } from '../AppContext';
 import type { PlayerDirectoryRow } from '../types';
@@ -6,16 +7,25 @@ import { teamLogo } from '../utils';
 import { Avatar } from './Avatar';
 import { CompareIcon, HeartIcon } from './Icons';
 
-export function PageHead({ title, intro, children }: { title: string; intro: string; children?: ReactNode }) {
-  return <div className="page-head"><div><h1>{title}</h1><p>{intro}</p></div>{children}</div>;
+/** season: false on pages that do not depend on the season (account, method, lists). */
+export function PageHead({ title, intro, children, season = true }: { title: string; intro: string; children?: ReactNode; season?: boolean }) {
+  return <div className="page-head"><div><div className="page-title"><h1>{title}</h1>{season && <SeasonPicker />}</div><p>{intro}</p></div>{children}</div>;
 }
 
-export function PlayerCell({ player, note }: { player: PlayerDirectoryRow; note?: string }) {
+/** Marks a player in his first NBA season (the NBA's own rookie list for the season shown). */
+/** short: a one-letter "R" where room is tight (a table's name column). */
+export function RookieTag({ season, long, short }: { season?: string | null; long?: boolean; short?: boolean }) {
+  const title = season ? `Rookie in ${season}` : 'Rookie';
+  return <span className={`rookie-tag ${short ? 'short' : ''}`} title={title} aria-label={short ? title : undefined}>{long ? 'Rookie season' : short ? 'R' : 'Rookie'}</span>;
+}
+
+/** rookieTag: false where every player listed is a rookie anyway. */
+export function PlayerCell({ player, note, rookieTag = true }: { player: PlayerDirectoryRow; note?: string; rookieTag?: boolean }) {
   const { open } = useApp();
   return (
     <button type="button" className="player-link player-cell" onClick={() => open(player.player_id)}>
       <Avatar key={player.nba_player_id} name={player.full_name} nbaPlayerId={player.nba_player_id} className="player-thumb" />
-      <span className="player-cell-text"><span className="player-name">{player.full_name}</span><small>{note ?? [player.club, player.position].filter(Boolean).join(', ')}</small></span>
+      <span className="player-cell-text"><span className="player-name-line"><span className="player-name">{player.full_name}</span>{rookieTag && player.is_rookie && <RookieTag season={player.season} />}</span><small>{note ?? [player.club, player.position].filter(Boolean).join(', ')}</small></span>
     </button>
   );
 }

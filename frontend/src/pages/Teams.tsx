@@ -1,4 +1,8 @@
 import { Fragment, useMemo, useState } from 'react';
+import { Bracket } from '../components/Bracket';
+import { SeasonPicker } from '../components/SeasonPicker';
+import { KIND_LABEL, setScope, useSeasonView } from '../season';
+import type { GameKind } from '../season';
 import { useApp } from '../AppContext';
 import { BarTrend } from '../components/BarTrend';
 import { LoadError, Loading, PageHead, PlayerCell, RowActions, Segmented, TeamLogo } from '../components/Common';
@@ -6,7 +10,7 @@ import { toZoneMap, useLeagueZones, ZoneCourt, ZoneList } from '../components/Co
 import { Dropdown } from '../components/Dropdown';
 import { BackIcon } from '../components/Icons';
 import { Pagination, usePaged } from '../components/Pagination';
-import { formatStat, statByKey } from '../stats';
+import { formatStat, statByKey, minGames } from '../stats';
 import { teamColor, teamVars } from '../teamColors';
 import type { TeamSide, TeamSummary, TeamZoneRow } from '../types';
 import { useApi } from '../useApi';
@@ -51,6 +55,7 @@ function useRosters() {
 
 export function Teams() {
   const { go, byId, loading } = useApp();
+  const season = useSeasonView();
   const { data, error } = useApi<TeamSummary[]>('/team-summaries');
   const rosters = useRosters();
   const [view, setView] = usePersisted<'standings' | 'cards' | 'map'>('teams-view', 'standings');
@@ -63,26 +68,26 @@ export function Teams() {
   if (!data || loading) return <><PageHead title="Teams" intro="" /><Loading height="40rem" /></>;
   const m = metric(sort);
   const sorted = [...data].sort((a, b) => (m.lower ? m.get(a) - m.get(b) : m.get(b) - m.get(a)));
-  const top = (t: TeamSummary, key: string) => { const s = statByKey(key); const p = [...(rosters.get(t.team_id) ?? [])].filter((x) => (x.games_played ?? 0) >= 20).sort((a, b) => (s.get(b) ?? 0) - (s.get(a) ?? 0))[0]; return p && { p, v: formatStat(s, s.get(p)) }; };
+  const top = (t: TeamSummary, key: string) => { const s = statByKey(key); const p = [...(rosters.get(t.team_id) ?? [])].filter((x) => (x.games_played ?? 0) >= minGames(20)).sort((a, b) => (s.get(b) ?? 0) - (s.get(a) ?? 0))[0]; return p && { p, v: formatStat(s, s.get(p)) }; };
   const mini = (t: TeamSummary) => <span className="mini-results" role="img" aria-label={`Last 10 games: ${record(t.last10)}`}>{t.results.slice(-10).map((r) => <i key={r.game_id} className={r.won ? 'w' : 'l'} />)}</span>;
   const standings = (conference: 'East' | 'West') => {
     const rows = data.filter((t) => t.conference === conference).sort((a, b) => b.wins - a.wins || b.margin - a.margin);
     return (
       <section className="panel standings" key={conference}>
-        <div className="panel-header"><h2>{conference}ern Conference</h2><span className="zone-key"><span className="po"><i />Playoffs</span><span className="pi"><i />Play-in</span></span></div>
+        <div className="panel-header"><h2>{conference}ern Conference</h2>{season.regular && <span className="zone-key"><span className="po"><i />Playoffs</span><span className="pi"><i />Play-in</span></span>}</div>
         <table>
           <thead><tr><th scope="col">Team</th><th scope="col">W–L</th><th scope="col">GB</th><th scope="col">Off</th><th scope="col">Def</th><th scope="col">Net</th><th scope="col">Last 10</th></tr></thead>
           <tbody>{rows.map((t, i) => (
             <Fragment key={t.team_id}>
-            {ZONES[i] && <tr className={`zone-label ${ZONES[i][0]}`}><td colSpan={7}><span>{ZONES[i][1]}</span></td></tr>}
-            <tr style={teamVars(t.team_id)} className={`team-row zone-${i < 6 ? 'po' : i < 10 ? 'pi' : 'out'}`} onClick={() => go('team', t.team_id)}>
+            {season.regular && ZONES[i] && <tr className={`zone-label ${ZONES[i][0]}`}><td colSpan={7}><span>{ZONES[i][1]}</span></td></tr>}
+            <tr style={teamVars(t.team_id)} className={`team-row ${season.regular ? `zone-${i < 6 ? 'po' : i < 10 ? 'pi' : 'out'}` : ''}`} onClick={() => go('team', t.team_id)}>
               <th scope="row"><button type="button" className="player-link"><span className="rank-no">{i + 1}</span><TeamLogo teamId={t.team_id} size={30} /><span>{t.name}</span></button></th>
               <td><b>{t.wins}–{t.losses}</b></td><td>{i ? ((rows[0].wins - t.wins + t.losses - rows[0].losses) / 2).toFixed(1) : '–'}</td>
               <td>{t.offense.off_rating.toFixed(1)}</td><td>{t.defense.off_rating.toFixed(1)}</td><td className={t.net_rating > 0 ? 'pos' : 'neg'}>{show(metric('net'), t.net_rating)}</td><td>{mini(t)}</td>
             </tr>
             </Fragment>))}</tbody>
         </table>
-        <p className="radar-note">Places 1 to 6 go straight to the playoffs; 7 to 10 play the play-in tournament for the last two places. Ties are ordered by point difference, not the league’s tiebreakers.</p>
+        <p className="radar-note">{season.regular ? 'Places 1 to 6 go straight to the playoffs; 7 to 10 play the play-in tournament for the last two places. Ties are ordered by point difference, not the league’s tiebreakers.' : `Records in the ${season.long} only. Open a team for how far it went.`}</p>
       </section>
     );
   };
@@ -106,8 +111,8 @@ export function Teams() {
   const options = METRICS.map((x) => ({ value: x.key, label: x.label }));
   return (
     <>
-      <PageHead title="Teams" intro="Standings, ratings and rosters for 2024-25."><Segmented label="View" value={view} options={[['standings', 'Standings'], ['cards', 'Team cards'], ['map', 'Team map']]} onChange={setView} /></PageHead>
-      {view === 'standings' && <div className="two-col standings-grid">{standings('East')}{standings('West')}</div>}
+      <PageHead title="Teams" intro={season.regular ? `Standings, ratings and rosters for ${season.season}.` : `Records, ratings and rosters of the ${season.long}.`}><Segmented label="View" value={view} options={[['standings', season.regular ? 'Standings' : 'Bracket'], ['cards', 'Team cards'], ['map', 'Team map']]} onChange={setView} /></PageHead>
+      {view === 'standings' && (season.regular ? <div className="two-col standings-grid">{standings('East')}{standings('West')}</div> : <Bracket />)}
       {view === 'cards' && (
         <>
           <div className="filter-bar"><Dropdown label="Sort by" showLabel value={sort} options={METRICS.map((x) => ({ value: x.key, label: x.label }))} onChange={setSort} search="Search statistics" /></div>
@@ -156,7 +161,7 @@ export function Teams() {
           </section>
         </>
       )}
-      {view !== 'map' && <p className="radar-note">{byId.size} players. A player counts for the last team of their 2024-25 season.</p>}
+      {view !== 'map' && <p className="radar-note">{byId.size} players. A player counts for the last team of their {season.season} season.</p>}
     </>
   );
 }
@@ -199,8 +204,42 @@ function SimilarTeams({ id, all }: { id: number; all: TeamSummary[] }) {
   );
 }
 
+type TeamSeason = { season: string; kind: GameKind; games: number; wins: number; losses: number; margin: number; round?: string; result?: string };
+type TeamHistory = { team: { name: string; abbreviation: string } | null; seasons: TeamSeason[] };
+
+/** Every season of a team; a row opens the site on that season. */
+function TeamSeasons({ id }: { id: number }) {
+  const view = useSeasonView();
+  const data = useApi<TeamHistory>(`/teams/${id}/seasons`).data?.seasons;
+  if (!data) return <Loading height="12rem" />;
+  return (
+    <section className="panel">
+      <div className="panel-header"><div><h2>Seasons</h2><p>Regular season and playoffs. Choose a row to see the site for that season.</p></div></div>
+      <div className="table-scroll">
+        <table className="season-table team-season-table">
+          <thead><tr><th scope="col">Season</th><th scope="col">Record</th><th scope="col">Win %</th><th scope="col">Margin</th><th scope="col">Outcome</th></tr></thead>
+          <tbody>{data.map((s) => {
+            const shown = s.season === view.season && s.kind === view.kind;
+            return (
+              <tr key={`${s.season}${s.kind}`} className={`${s.kind !== 'regular' ? 'post' : ''} ${shown ? 'shown' : ''}`}>
+                <th scope="row"><button type="button" className="season-row-link" aria-current={shown ? 'true' : undefined} onClick={() => setScope({ season: s.season, kind: s.kind }, view.list?.current)}>{s.kind === 'regular' ? <b>{s.season}</b> : <span className="kind-tag">{KIND_LABEL[s.kind]}</span>}</button></th>
+                <td className="strong">{s.wins}–{s.losses}</td><td>{((100 * s.wins) / s.games).toFixed(1)}</td>
+                <td className={s.margin > 0 ? 'up' : 'down'}>{s.margin > 0 ? '+' : ''}{s.margin.toFixed(1)}</td>
+                <td className="outcome">{s.result ?? ''}</td>
+              </tr>
+            );
+          })}</tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 export function Team({ id }: { id: number }) {
   const { loading, error, totals, go, openGame } = useApp();
+  const view = useSeasonView();
+  const history = useApi<TeamHistory>(`/teams/${id}/seasons`).data;
+  const outcome = history?.seasons.find((h) => h.season === view.season && h.kind === view.kind)?.result;
   const { data, error: teamError } = useApi<TeamSummary[]>('/team-summaries');
   const roster = useRosters().get(id) ?? [];
   const [end, setEnd] = useState<'offense' | 'defense'>('offense');
@@ -216,7 +255,20 @@ export function Team({ id }: { id: number }) {
   const paged = usePaged(games, 10, `${id}${where}${result}`);
   if (error || teamError) return <LoadError message={(error ?? teamError)!} />;
   if (loading || !data) return <Loading height="30rem" />;
-  if (!team) return <LoadError message="This team was not found." />;
+  if (!team) {
+    // Not every team reaches the playoffs.
+    return (
+      <>
+        <div className="detail-topbar team-back"><div className="detail-topbar-left"><button type="button" className="back-button" onClick={() => go('teams')}><BackIcon />All teams</button><SeasonPicker /></div></div>
+        <header className="team-hero rich team-tint" style={teamVars(id)}>
+          <span className="team-hero-ghost"><TeamLogo teamId={id} size={420} /></span>
+          <TeamLogo teamId={id} size={130} />
+          <div><h1>{history?.team?.name ?? ' '}</h1><p>Did not play in the {view.long}.</p></div>
+        </header>
+        <TeamSeasons id={id} />
+      </>
+    );
+  }
   const byTeam = new Map(data.map((t) => [t.team_id, t]));
   const place = data.filter((t) => t.conference === team.conference && (t.wins > team.wins || (t.wins === team.wins && t.margin > team.margin))).length + 1;
   const sortStat = statByKey(sort);
@@ -229,30 +281,30 @@ export function Team({ id }: { id: number }) {
   ];
   return (
     <>
-      <div className="detail-topbar team-back"><button type="button" className="back-button" onClick={() => go('teams')}><BackIcon />All teams</button></div>
+      <div className="detail-topbar team-back"><div className="detail-topbar-left"><button type="button" className="back-button" onClick={() => go('teams')}><BackIcon />All teams</button><SeasonPicker /></div></div>
       <header className="team-hero rich team-tint" style={teamVars(team.team_id)}>
         <span className="team-hero-ghost"><TeamLogo teamId={team.team_id} size={420} /></span>
         <TeamLogo teamId={team.team_id} size={130} />
-        <div><h1>{team.name}</h1><p>{rankLabel(place)} in the {team.conference}. Founded {team.founded}.</p></div>
+        <div><h1>{team.name}</h1><p>{view.regular ? `${rankLabel(place)} in the ${team.conference}.` : outcome ? `${view.long[0].toUpperCase()}${view.long.slice(1)}: ${outcome.toLowerCase()}.` : ''} Founded {team.founded}.</p></div>
         <p className="team-record"><strong>{team.wins}–{team.losses}</strong><span>{(team.win_pct * 100).toFixed(1)}% won</span></p>
         <dl className="stat-tiles team-tiles">{tiles.map(([label, value, note]) => <div key={label}><dt>{label}</dt><dd>{value}</dd><dd className="tile-note">{note || ' '}</dd></div>)}</dl>
       </header>
       <div className="team-leaders">
         {['points', 'rebounds', 'assists', 'steals', 'blocks'].map((key) => {
           const stat = statByKey(key);
-          const leader = [...roster].filter((p) => (p.games_played ?? 0) >= 20).sort((a, b) => (stat.get(b) ?? 0) - (stat.get(a) ?? 0))[0];
+          const leader = [...roster].filter((p) => (p.games_played ?? 0) >= minGames(20)).sort((a, b) => (stat.get(b) ?? 0) - (stat.get(a) ?? 0))[0];
           return leader && <div className="panel" key={key}><small>{stat.label}</small><strong>{formatStat(stat, stat.get(leader))}</strong><PlayerCell player={leader} note="" /></div>;
         })}
       </div>
       <section className="panel">
-        <div className="panel-header"><div><h2>Season, game by game</h2><p>Winning margin, wins in colour. The line is the average of the last 5 games. Click a bar for the box score.</p></div></div>
+        <div className="panel-header"><div><h2>{view.regular ? 'Season' : KIND_LABEL[view.kind]}, game by game</h2><p>Winning margin, wins in colour. The line is the average of the last 5 games. Click a bar for the box score.</p></div></div>
         <BarTrend label="Margin" signed tone="result" points={team.results.map((g) => ({ key: g.game_id, value: g.points - g.opponent_points, won: g.won, title: `${g.home ? 'vs' : 'at'} ${byTeam.get(g.opponent_id)?.name ?? ''}`, note: `${formatDate(g.date)}, ${g.points}–${g.opponent_points}` }))} onPick={openGame} height={240} color={teamColor(id).glow} />
         <p className="radar-note">Biggest win: {best.points}–{best.opponent_points} {best.home ? 'vs' : 'at'} {byTeam.get(best.opponent_id)?.nickname}. Biggest loss: {worst.points}–{worst.opponent_points} {worst.home ? 'vs' : 'at'} {byTeam.get(worst.opponent_id)?.nickname}.</p>
       </section>
       <div className="two-col">
         {PROFILE.map(([title, keys]) => (
           <section className="panel" key={title}>
-            <div className="panel-header"><div><h2>{title}</h2><p>Rank among 30 teams</p></div></div>
+            <div className="panel-header"><div><h2>{title}</h2><p>Rank among {data.length} teams</p></div></div>
             <div className="rank-rows">{keys.map((k) => { const x = metric(k), r = rankIn(data, x, team); return <div key={k}><span>{x.label}</span><b>{show(x, x.get(team))}</b><i><em className={r <= 10 ? 'high' : r > 20 ? 'low' : ''} style={{ width: `${4 + strength(r) * 96}%` }} /></i><small>{rankLabel(r)}</small></div>; })}</div>
           </section>
         ))}
@@ -272,6 +324,7 @@ export function Team({ id }: { id: number }) {
           </table>
         </div>
       </section>
+      <TeamSeasons id={id} />
       <TargetPanel id={id} />
       <SimilarTeams id={id} all={data} />
       <section className="panel">

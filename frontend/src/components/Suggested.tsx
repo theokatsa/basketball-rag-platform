@@ -13,13 +13,13 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** What each role means, for players whose numbers clear no single strength. Names from ROLE_NAMES in similarity_service.py. */
 const ROLE_LINES: Record<string, string> = {
   'Shot creator': 'Creates his own shot and finishes many of the team’s plays.',
-  Playmaker: 'Runs the offense and sets up teammates before scoring himself.',
-  Slasher: 'Attacks the rim off the dribble and pressures the ball on defense.',
+  Playmaker: 'Runs the offense and drives to set up teammates before scoring himself.',
+  Slasher: 'Attacks the lane off the dribble and gets to the free-throw line.',
   'Rim runner': 'Scores around the basket on cuts, lobs and putbacks.',
-  'Stretch big': 'A big who finishes inside and spaces the floor from the corners.',
-  'Spot-up wing': 'Plays heavy minutes and waits for catch-and-shoot threes.',
+  'Hustle big': 'A physical big who blocks shots and scores on putbacks.',
+  'Spot-up wing': 'Runs the floor and waits for catch-and-shoot threes, often from the corner.',
   'Floor spacer': 'Takes most of his shots from three, often from deep.',
-  'Interior force': 'Draws fouls, controls the defensive glass and scores in the post.',
+  'Interior force': 'Controls the defensive glass and scores with hooks and turnarounds.',
 };
 
 /** The people this person follows: their shortlist, newest first. */

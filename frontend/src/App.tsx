@@ -7,7 +7,7 @@ import { Directory } from './components/Directory';
 import { Nav } from './components/Nav';
 import { PlayerBrowser } from './components/PlayerBrowser';
 import { PlayerDetail } from './components/PlayerDetail';
-import { Shortlist } from './components/Shortlist';
+import { Shortlist, ShortlistSignedOut } from './components/Shortlist';
 import { Account, Login } from './pages/Account';
 import { Explorer } from './pages/Explorer';
 import { Game, Games } from './pages/Games';
@@ -21,12 +21,14 @@ import { Scout } from './pages/Scout';
 import { ShotLab } from './pages/ShotLab';
 import { Team, Teams } from './pages/Teams';
 import { TopPlayers } from './pages/TopPlayers';
+import { Rookies } from './pages/Rookies';
 import { YoungTalent } from './pages/YoungTalent';
 import { MAX_COMPARE } from './stats';
-import type { GameLog, PlayerDetailData, PlayerProfile, PlayerRecord, ScoutNote, SeasonStat, ShotRecord, SimilarPlayerResult, User, UserState, View } from './types';
+import type { GameLog, PlayerDetailData, PlayerProfile, PlayerRecord, ScoutNote, SeasonStat, ShotRecord, SimilarPlayerResult, SortKey, User, UserState, View } from './types';
 import { useDirectory } from './useDirectory';
 import { forgetPage, PageScope } from './usePersisted';
-import { forget, send } from './useApi';
+import { fetchRetry, forget, send } from './useApi';
+import { CURRENT_ONLY, resetScope, track, useScopeKey, useSeasonView, useSwitching, withScope } from './season';
 import { loadStored, saveStored } from './utils';
 
 const FAVORITES_KEY = 'basketball-scouting-favorites';
@@ -39,11 +41,18 @@ const HISTORY_LENGTH = 12;
 type Route = { view: View; id?: number };
 const FOOTER: [string, [View, string][]][] = [
   ['Explore', [['players', 'Players'], ['top', 'Top players'], ['teams', 'Teams'], ['games', 'Games']]],
-  ['Analysis', [['scout', 'Scout'], ['explorer', 'Stat Explorer'], ['shotlab', 'Shot Lab'], ['lineup', 'Lineup Builder'], ['form', 'Hot and cold'], ['young', 'Young talent']]],
+  ['Analysis', [['scout', 'Scout'], ['explorer', 'Stat Explorer'], ['shotlab', 'Shot Lab'], ['lineup', 'Lineup Builder'], ['form', 'Hot and cold'], ['young', 'Young talent'], ['rookies', 'Rookies']]],
   ['Your lists', [['shortlist', 'Shortlist'], ['compare', 'Compare'], ['account', 'Account']]],
   ['The thesis', [['how', 'How it works'], ['judge', 'Judge similar players']]],
 ];
-const PLAIN_VIEWS: View[] = ['home', 'players', 'top', 'teams', 'games', 'login', 'account', 'scout', 'explorer', 'shotlab', 'young', 'form', 'lineup', 'shortlist', 'compare', 'how', 'judge'];
+const PLAIN_VIEWS: View[] = ['home', 'players', 'top', 'teams', 'games', 'login', 'account', 'scout', 'explorer', 'shotlab', 'young', 'rookies', 'form', 'lineup', 'shortlist', 'compare', 'how', 'judge'];
+/** The page in the address; Home and the Analysis pages drop a chosen season (see CURRENT_ONLY). */
+function routeHere(): Route {
+  const route = parseHash();
+  if (CURRENT_ONLY.includes(route.view)) resetScope();
+  return route;
+}
+
 function parseHash(): Route {
   const [name, id] = window.location.hash.slice(1).split('/');
   if (id && /^\d+$/.test(id) && (name === 'player' || name === 'team' || name === 'report' || name === 'game')) return { view: name, id: Number(id) };
@@ -52,8 +61,11 @@ function parseHash(): Route {
 }
 
 function App() {
-  const dir = useDirectory();
-  const [route, setRoute] = useState<Route>(parseHash);
+  const scopeKey = useScopeKey();
+  const season = useSeasonView();
+  const switching = useSwitching();
+  const dir = useDirectory(scopeKey);
+  const [route, setRoute] = useState<Route>(routeHere);
   const [detail, setDetail] = useState<PlayerDetailData | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
@@ -120,25 +132,28 @@ function App() {
     forget('/me/');
   }, [applyState]);
 
-  const loadPlayer = useCallback(async (playerId: number) => {
+  /** soft: the same player in another season; what is on screen stays until the new numbers arrive. */
+  const loadPlayer = useCallback(async (playerId: number, soft = false) => {
     const token = ++requestToken.current;
-    setDetail(null);
+    if (!soft) {
+      setDetail(null);
+      setDetailLoading(true);
+      setHistoryIds((ids) => [playerId, ...ids.filter((id) => id !== playerId)].slice(0, HISTORY_LENGTH));
+    }
     setDetailError(null);
-    setDetailLoading(true);
-    setHistoryIds((ids) => [playerId, ...ids.filter((id) => id !== playerId)].slice(0, HISTORY_LENGTH));
     try {
       // The heavy lists (logs, shots) load alongside but do not hold back the profile.
       const list = async <T,>(path: string): Promise<T[]> => {
-        try { const r = await fetch(`/api/players/${playerId}/${path}`); return r.ok ? ((await r.json()) as T[]) : []; } catch { return []; }
+        try { const r = await fetchRetry(`/api${withScope(`/players/${playerId}/${path}`)}`); return r.ok ? ((await r.json()) as T[]) : []; } catch { return []; }
       };
-      const logsPromise = list<GameLog>('game-logs');
-      const shotsPromise = list<ShotRecord>('shots');
-      const [playerResponse, profileResponse, statsResponse, similar] = await Promise.all([
-        fetch(`/api/players/${playerId}`),
-        fetch(`/api/players/${playerId}/profile`),
-        fetch(`/api/players/${playerId}/season-stats`),
+      const logsPromise = track(list<GameLog>('game-logs'));
+      const shotsPromise = track(list<ShotRecord>('shots'));
+      const [playerResponse, profileResponse, statsResponse, similar] = await track(Promise.all([
+        fetchRetry(`/api/players/${playerId}`),
+        fetchRetry(`/api/players/${playerId}/profile`),
+        fetchRetry(`/api${withScope(`/players/${playerId}/season-stats`)}`),
         list<SimilarPlayerResult>('similar?limit=6'),
-      ]);
+      ]));
       if (!playerResponse.ok || !statsResponse.ok) throw new Error('Unable to load this player profile.');
       const data: PlayerDetailData = {
         player: (await playerResponse.json()) as PlayerRecord,
@@ -149,7 +164,8 @@ function App() {
         similar,
       };
       if (token !== requestToken.current) return;
-      setDetail(data);
+      // A soft reload keeps the old logs and shots on screen until the new ones arrive.
+      setDetail((current) => (soft && current ? { ...data, logs: current.logs, shots: current.shots } : data));
       const fill = (patch: Partial<PlayerDetailData>) => { if (token === requestToken.current) setDetail((current) => (current ? { ...current, ...patch } : current)); };
       void logsPromise.then((logs) => fill({ logs }));
       void shotsPromise.then((shots) => fill({ shots }));
@@ -161,7 +177,13 @@ function App() {
   }, []);
 
   const playerId = route.view === 'player' ? route.id : undefined;
-  useEffect(() => { if (playerId != null) void loadPlayer(playerId); }, [playerId, loadPlayer]);
+  // Loaded again, in place, for another season or kind of games.
+  const shownPlayer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (playerId == null) return;
+    void loadPlayer(playerId, shownPlayer.current === playerId);
+    shownPlayer.current = playerId;
+  }, [playerId, loadPlayer, scopeKey]);
 
   const userId = user?.id;
   useEffect(() => {
@@ -172,6 +194,7 @@ function App() {
   const go = useCallback((view: View, id?: number) => {
     setRoute({ view, id });
     window.history.pushState({ view }, '', `#${view}${id != null ? `/${id}` : ''}`);
+    if (CURRENT_ONLY.includes(view)) resetScope();  // after the push: the page left keeps its season for Back
     window.scrollTo({ top: 0 });
   }, []);
   const open = useCallback((id: number) => go('player', id), [go]);
@@ -184,9 +207,20 @@ function App() {
     setVisit((n) => n + 1); // remounts the page even when it is already open
     go(view);
   }, [go]);
+  /** The player table with only the season's rookies, sorted by a statistic (points unless told). */
+  const applyDirectoryView = useRef(dir.applyView);
+  applyDirectoryView.current = dir.applyView;
+  const showRookies = useCallback((sort: SortKey = 'points') => { applyDirectoryView.current(sort, [], { rookies: true }); go('players'); }, [go]);
+  /** Top players opened on one statistic (and among the rookies only): the address carries the choice. */
+  const showTop = useCallback((stat: SortKey, rookies = false) => {
+    window.history.pushState({ view: 'top' }, '', `#top/${stat}${rookies ? '/rookies' : ''}`);
+    setRoute({ view: 'top' });
+    setVisit((n) => n + 1);  // a fresh page reads the address even when Top players is already open
+    window.scrollTo({ top: 0 });
+  }, []);
   const goBack = () => { if ((window.history.state as { view?: View } | null)?.view) window.history.back(); else go('players'); };
   useEffect(() => {
-    const onChange = () => setRoute(parseHash());
+    const onChange = () => setRoute(routeHere());
     window.addEventListener('popstate', onChange);
     return () => window.removeEventListener('popstate', onChange);
   }, []);
@@ -198,7 +232,7 @@ function App() {
   const compareWith = useCallback((id: number) => browse({ title: 'Compare with…', max: MAX_COMPARE, min: 2, confirm: 'Compare players', selected: [id], onDone: (ids) => { setCompareIds(ids); go('compare'); } }), [browse, go]);
 
   const byId = useMemo(() => new Map(dir.players.map((p) => [p.player_id, p])), [dir.players]);
-  const app = useMemo<AppData>(() => ({ players: dir.players, totals: dir.totals, byId, loading: dir.loading, error: dir.error, favoriteIds, compareIds, historyIds, user, toggleFavorite, setCompareIds, compareWith, browse, open, openGame, go, navigate, signedIn, signOut }), [dir.players, dir.totals, dir.loading, dir.error, byId, favoriteIds, compareIds, historyIds, user, toggleFavorite, compareWith, browse, open, openGame, go, navigate, signedIn, signOut]);
+  const app = useMemo<AppData>(() => ({ players: dir.players, totals: dir.totals, byId, loading: dir.loading, error: dir.error, favoriteIds, compareIds, historyIds, user, toggleFavorite, setCompareIds, compareWith, browse, open, openGame, go, navigate, showRookies, showTop, signedIn, signOut }), [dir.players, dir.totals, dir.loading, dir.error, byId, favoriteIds, compareIds, historyIds, user, toggleFavorite, compareWith, browse, open, openGame, go, navigate, showRookies, showTop, signedIn, signOut]);
   const favoritePlayers = favoriteIds.map((id) => byId.get(id)).filter((p) => p != null);
 
   const renderView = (): ReactNode => {
@@ -216,21 +250,22 @@ function App() {
       case 'explorer': return <Explorer />;
       case 'shotlab': return <ShotLab />;
       case 'young': return <YoungTalent />;
+      case 'rookies': return <Rookies />;
       case 'form': return <Form />;
       case 'lineup': return <Lineup />;
       case 'report': return <Report key={route.id} id={route.id ?? 0} />;
-      case 'shortlist': return !user ? <div className="empty-state"><p>Sign in to keep a shortlist.</p><small><button type="button" className="link-button" onClick={() => go('login')}>Sign in or create an account</button></small></div> : <Shortlist favoritePlayers={favoritePlayers} groups={groups} setGroups={setGroups} notes={notes} setNote={setNote} onToggleFavorite={toggleFavorite} />;
+      case 'shortlist': return !user ? <ShortlistSignedOut onSignIn={() => go('login')} /> : <Shortlist favoritePlayers={favoritePlayers} groups={groups} setGroups={setGroups} notes={notes} setNote={setNote} onToggleFavorite={toggleFavorite} />;
       case 'compare': return <Compare onBack={goBack} />;
       case 'how': return <HowItWorks />;
       case 'judge': return <JudgeSimilar />;
-      case 'player': return <PlayerDetail key={route.id} detail={detail?.player.id === route.id ? detail : null} loading={detailLoading || detail?.player.id !== route.id} error={detailError} onBack={goBack} />;
+      case 'player': return <PlayerDetail key={route.id} detail={detail?.player.id === route.id ? detail : null} loading={detailLoading || detail?.player.id !== route.id} error={detailError} onBack={goBack} onRetry={() => { if (route.id != null) void loadPlayer(route.id); }} />;
     }
   };
   return (
     <AppContext.Provider value={app}>
       <div className="app-shell">
         <Nav view={route.view} />
-        <main key={visit}><PageScope.Provider value={route.view}>{renderView()}</PageScope.Provider></main>
+        <main key={visit} data-page={route.view} className={switching ? 'updating' : undefined} aria-busy={switching || undefined}><PageScope.Provider value={route.view}>{renderView()}</PageScope.Provider></main>
         <footer className="site-foot">
           <div className="site-foot-main">
             <button type="button" className="site-foot-brand" onClick={() => navigate('home')}>NBA<small>meets</small><em>Data</em></button>
@@ -242,7 +277,7 @@ function App() {
             ))}
           </div>
           <div className="site-foot-base">
-            <span>2024-25 regular season · statistics from NBA.com · A diploma thesis project, not affiliated with the NBA</span>
+            <span>{season.list ? `Seasons ${season.list.seasons[season.list.seasons.length - 1].season} to ${season.list.current}, regular season and playoffs` : 'NBA seasons'} · statistics from NBA.com · A diploma thesis project, not affiliated with the NBA</span>
             <button type="button" className="to-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Back to top ↑</button>
           </div>
         </footer>

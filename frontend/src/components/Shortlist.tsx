@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { CSSProperties, DragEvent, FormEvent } from 'react';
+import type { CSSProperties, DragEvent, FormEvent, ReactNode } from 'react';
 import { useApp } from '../AppContext';
 import { formatStat, POSITIONS, statByKey } from '../stats';
 import { teamVars } from '../teamColors';
@@ -7,7 +7,8 @@ import type { FormRow, PlayerDirectoryRow, PlayerScore, ScoutNote } from '../typ
 import { useApi } from '../useApi';
 import { usePersisted } from '../usePersisted';
 import { Avatar } from './Avatar';
-import { PageHead, Segmented, TeamLogo } from './Common';
+import { Segmented, TeamLogo } from './Common';
+import { SeasonPicker } from './SeasonPicker';
 import { Dropdown } from './Dropdown';
 import { CloseIcon, CompareIcon } from './Icons';
 import { Pagination, usePaged } from './Pagination';
@@ -43,6 +44,44 @@ function Depth({ players, onOpen }: { players: PlayerDirectoryRow[]; onOpen: (id
         return <div className="depth-row" key={name} style={{ left: `${at[name][0]}%`, top: `${at[name][1]}%` }}><small>{name}s {own.length}</small><div>{own.slice(0, 6).map((p) => <button type="button" key={p.player_id} title={p.full_name} aria-label={p.full_name} style={teamVars(p.club_team_id)} onClick={() => onOpen(p.player_id)}><Avatar key={p.nba_player_id} name={p.full_name} nbaPlayerId={p.nba_player_id} className="player-thumb" /></button>)}{own.length > 6 && <em>+{own.length - 6}</em>}{!own.length && <em className="gap-mark">nobody yet</em>}</div></div>;
       })}
     </div>
+  );
+}
+
+/** The page head of the scouting board: the site's kicker and title, with the season and optional numbers. */
+function BoardHead({ intro, children }: { intro: string; children?: ReactNode }) {
+  return (
+    <header className="top-head">
+      <div className="top-head-main">
+        <span className="hero-kicker">Your lists · scouting board</span>
+        <div className="page-title"><h1>Scouting board</h1><SeasonPicker /></div>
+        <p>{intro}</p>
+      </div>
+      {children}
+    </header>
+  );
+}
+
+/** What the board is for, in three tiles: shown wherever it is still empty. */
+function BoardFeatures() {
+  return (
+    <ul className="board-features">
+      <li><b>★ Rate and note</b><span>Give each player stars, a status (watching, scouted, target) and your own notes.</span></li>
+      <li><b>▦ Group by role</b><span>Sort them into groups such as “Sixth man” or “Rim protector”, by dragging.</span></li>
+      <li><b>⇄ Compare picks</b><span>Tick up to six and open them side by side, with their form and scores.</span></li>
+    </ul>
+  );
+}
+
+/** The board for a visitor who has not signed in: what it does, and the way in. */
+export function ShortlistSignedOut({ onSignIn }: { onSignIn: () => void }) {
+  return (
+    <>
+      <BoardHead intro="Players you follow, your notes on them and where they would fit, saved to your account." />
+      <div className="empty-board signed-out">
+        <Depth players={[]} onOpen={() => undefined} />
+        <div><h2>Sign in to keep a scouting board</h2><p>An account keeps your shortlist on every device. It takes an email and a password; nothing else.</p><BoardFeatures /><button type="button" className="submit-button" onClick={onSignIn}>Sign in or create an account</button></div>
+      </div>
+    </>
   );
 }
 
@@ -92,8 +131,8 @@ export function Shortlist({ favoritePlayers, groups, setGroups, notes, setNote, 
   if (!favoritePlayers.length) {
     return (
       <>
-        <PageHead title="Scouting board" intro="Players you follow, your notes on them and where they would fit." />
-        <div className="empty-board"><Depth players={[]} onOpen={open} /><div><h2>Nobody on the board yet</h2><p>Tap the heart next to any player, or pick a few from the list. You can rate them, write notes, and sort them into groups such as “Sixth man” or “Rim protector”.</p><button type="button" className="submit-button" onClick={add}>Add players</button></div></div>
+        <BoardHead intro="Players you follow, your notes on them and where they would fit." />
+        <div className="empty-board"><Depth players={[]} onOpen={open} /><div><h2>Nobody on the board yet</h2><p>Tap the heart next to any player, or pick a few from the list.</p><BoardFeatures /><button type="button" className="submit-button" onClick={add}>Add players</button></div></div>
       </>
     );
   }
@@ -155,19 +194,35 @@ export function Shortlist({ favoritePlayers, groups, setGroups, notes, setNote, 
   const topRated = [...favoritePlayers].sort((a, b) => (scoreOf.get(b.player_id)?.score ?? 0) - (scoreOf.get(a.player_id)?.score ?? 0))[0];
   return (
     <>
-      <PageHead title="Scouting board" intro={user ? 'Saved to your account: ratings, notes and groups.' : 'Saved in this browser. Sign in to keep it everywhere.'}><button type="button" className="submit-button" onClick={add}>Add players</button></PageHead>
+      <BoardHead intro={user ? 'Saved to your account: ratings, notes and groups.' : 'Saved in this browser. Sign in to keep it everywhere.'}>
+        <dl className="hero-proof top-proof">
+          <div><dt>{favoritePlayers.length}</dt><dd>{favoritePlayers.length === 1 ? 'player' : 'players'} on the board</dd></div>
+          <div><dt>{favoritePlayers.filter((p) => note(p.player_id).status === 'Target').length}</dt><dd>targets</dd></div>
+          <div><dt>{average(favoritePlayers.map(age))?.toFixed(1) ?? '–'}</dt><dd>average age</dd></div>
+        </dl>
+      </BoardHead>
+      <div className="board-actions"><button type="button" className="submit-button" onClick={add}>Add players</button></div>
       <section className="board-hero">
         <Depth players={favoritePlayers} onOpen={open} />
         <div className="board-facts">
-          <div className="board-big"><strong>{favoritePlayers.length}</strong><span>{favoritePlayers.length === 1 ? 'player' : 'players'} on the board</span></div>
-          <dl>
-            <div><dt>Average overall score</dt><dd>{overall == null ? '–' : overall.toFixed(0)}<small>of 100</small></dd></div>
-            <div><dt>Average age</dt><dd>{average(favoritePlayers.map(age))?.toFixed(1) ?? '–'}</dd></div>
-            <div><dt>Average scoring</dt><dd>{average(favoritePlayers.map((p) => p.points))?.toFixed(1)} pts</dd></div>
-            {topRated && scoreOf.size > 0 && <div><dt>Highest score</dt><dd><button type="button" className="player-link" onClick={() => open(topRated.player_id)}>{topRated.full_name}</button></dd></div>}
-            {hottest && swing(hottest.player_id) > 0 && <div><dt>Hottest, last 10</dt><dd><button type="button" className="player-link" onClick={() => open(hottest.player_id)}>{hottest.full_name}</button><small>+{swing(hottest.player_id).toFixed(1)} pts</small></dd></div>}
-            <div><dt>Thinnest position</dt><dd>{thin.name}<small>{thin.n} {thin.n === 1 ? 'player' : 'players'}</small></dd></div>
-          </dl>
+          <div className="board-tiles">
+            {topRated && scoreOf.size > 0 && (
+              <button type="button" className="board-tile person gold" style={teamVars(topRated.club_team_id)} onClick={() => open(topRated.player_id)}>
+                <Avatar key={topRated.nba_player_id} name={topRated.full_name} nbaPlayerId={topRated.nba_player_id} className="player-thumb" />
+                <span><small>Highest overall score</small><b>{topRated.full_name}</b></span><strong>{scoreOf.get(topRated.player_id)?.score}</strong>
+              </button>
+            )}
+            {hottest && swing(hottest.player_id) > 0 && (
+              <button type="button" className="board-tile person hot" style={teamVars(hottest.club_team_id)} onClick={() => open(hottest.player_id)}>
+                <Avatar key={hottest.nba_player_id} name={hottest.full_name} nbaPlayerId={hottest.nba_player_id} className="player-thumb" />
+                <span><small>Hottest, last 10 games</small><b>{hottest.full_name}</b></span><strong>+{swing(hottest.player_id).toFixed(1)}<small>pts</small></strong>
+              </button>
+            )}
+            <div className="board-tile"><small>Average overall score</small><strong>{overall == null ? '–' : overall.toFixed(0)}<small>of 100</small></strong><i className="board-meter" aria-hidden="true"><em style={{ width: `${overall ?? 0}%` }} /></i></div>
+            <div className="board-tile"><small>Average scoring</small><strong>{average(favoritePlayers.map((p) => p.points))?.toFixed(1) ?? '–'}<small>points a game</small></strong></div>
+            <div className={`board-tile ${thin.n === 0 ? 'warn' : ''}`}><small>Thinnest position</small><strong>{thin.name}s<small>{thin.n === 0 ? 'nobody yet' : `${thin.n} ${thin.n === 1 ? 'player' : 'players'}`}</small></strong></div>
+            <div className="board-tile"><small>Statuses</small><span className="board-status-sum">{STATUSES.map((x) => { const n = favoritePlayers.filter((p) => note(p.player_id).status === x).length; return <span key={x} className={n ? 'on' : ''}>{x} <b>{n}</b></span>; })}</span></div>
+          </div>
         </div>
       </section>
       <div className="filter-bar board-tools">

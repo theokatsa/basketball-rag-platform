@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
+import { minGames } from '../stats';
 import { useApp } from '../AppContext';
 import { Avatar } from '../components/Avatar';
-import { LoadError, Loading, PageHead, PlayerCell, TeamLogo } from '../components/Common';
+import { LoadError, Loading, PlayerCell, TeamLogo } from '../components/Common';
 import { Dropdown, useTeamList } from '../components/Dropdown';
 import { CloseIcon } from '../components/Icons';
 import { LineupReport } from '../components/LineupReport';
@@ -18,6 +19,8 @@ const at = (x: number, y: number) => ({ left: `${((x - VIEW.x) / VIEW.w) * 100}%
 /** Each place: name, position for the player list, short name, spot on the court. */
 const SPOTS: [string, string, string, number, number][] = [['Point guard', 'Guard', 'PG', 0, 300], ['Shooting guard', 'Guard', 'SG', -165, 220], ['Small forward', 'Forward', 'SF', 165, 220], ['Power forward', 'Forward', 'PF', -150, 70], ['Center', 'Center', 'C', 70, 25]];
 const surname = (name: string) => name.split(' ').slice(1).join(' ') || name;
+/** "Boston Celtics" -> "Celtics’", "Miami Heat" -> "Heat’s" ("Trail Blazers" keeps both words). */
+const nickname = (team: string) => { const words = team.split(' '); const name = words.slice(words[words.length - 2] === 'Trail' ? -2 : -1).join(' '); return name.endsWith('s') ? `${name}’` : `${name}’s`; };
 
 function Court() {
   return (
@@ -58,25 +61,48 @@ export function Lineup() {
   if (error) return <LoadError message={error} />;
   const current = result?.key === key ? result : null;
   const data = current?.data;
+  // The court wears the colour of the team most of the five play for.
+  const chosen = ids.map((id) => byId.get(id)).filter((p) => p != null);
+  const counts = new Map<number, number>();
+  chosen.forEach((p) => { if (p.club_team_id != null) counts.set(p.club_team_id, (counts.get(p.club_team_id) ?? 0) + 1); });
+  const mainTeam = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  const mainTeamName = teams.find((t) => t.id === mainTeam)?.name;
+  const allOneTeam = chosen.length === 5 && counts.size === 1;
+  const signedText = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
+  /** The average height arrives in inches: 6'6.4". */
+  const feet = (inches: number) => `${Math.floor(inches / 12)}'${(inches % 12).toFixed(1)}"`;
   const set = (i: number, id: number | null) => setSlots(slots.map((v, k) => (k === i ? id : v)));
   const pick = (i: number) => browse({ title: `Choose a ${SPOTS[i][0].toLowerCase()}`, max: 1, position: SPOTS[i][1], exclude: ids.filter((id) => id !== slots[i]), onDone: ([id]) => set(i, id) });
   const many = () => browse({ title: 'Choose five players', max: 5, min: 1, confirm: 'Use these players', selected: ids, onDone: (list) => setSlots(EMPTY.map((_, i) => list[i] ?? null)) });
   const fromTeam = (name: string) => {
-    const top = players.filter((p) => p.club_full_name === name && (p.games_played ?? 0) >= 20).sort((a, b) => (b.minutes ?? 0) - (a.minutes ?? 0)).slice(0, 5);
+    const top = players.filter((p) => p.club_full_name === name && (p.games_played ?? 0) >= minGames(20)).sort((a, b) => (b.minutes ?? 0) - (a.minutes ?? 0)).slice(0, 5);
     const size = (p: (typeof top)[number]) => { const list = (p.position ?? '').split('-').map((x) => ['Guard', 'Forward', 'Center'].indexOf(x)); return list.reduce((s, n) => s + n, 0) / list.length; };
     setSlots(EMPTY.map((_, i) => top.sort((a, b) => size(a) - size(b))[i]?.player_id ?? null));
   };
   return (
     <>
-      <PageHead title="Lineup Builder" intro="Put five players on the floor and see how the group should play.">
-        <div className="panel-tools">
-          <Dropdown label="Load a team" value="" options={[{ value: '', label: 'Load a team’s five' }, ...teams.map((t) => ({ value: t.name, label: t.name, note: t.abbr, icon: <TeamLogo teamId={t.id} size={24} /> }))]} onChange={(v) => v && fromTeam(v)} search="Search teams" wide />
-          <button type="button" className="submit-button" onClick={many}>Choose from a list</button>
-          {ids.length > 0 && <button type="button" className="ghost-button" onClick={() => setSlots(EMPTY)}>Clear</button>}
+      <header className="top-head lu-head">
+        <div className="top-head-main">
+          <span className="hero-kicker">Lineup Builder · {ids.length} of 5 on the floor</span>
+          <div className="page-title"><h1>{allOneTeam && mainTeamName ? `The ${nickname(mainTeamName)} five` : 'Lineup Builder'}</h1></div>
+          <p>Put five players on the floor and see how the group should play: its ratings, who gets the ball, how the pairs have done together and who they would face.</p>
         </div>
-      </PageHead>
+        {data && (
+          <dl className="hero-proof top-proof">
+            <div className={data.net >= 0 ? 'up' : 'down'}><dt>{signedText(data.net)}</dt><dd>net rating</dd></div>
+            <div><dt>{data.offense.toFixed(1)}</dt><dd>offense</dd></div>
+            <div><dt>{data.defense.toFixed(1)}</dt><dd>defense</dd></div>
+            {data.average_height != null && <div><dt>{feet(data.average_height)}</dt><dd>average height</dd></div>}
+          </dl>
+        )}
+      </header>
+      <div className="lu-tools">
+        <Dropdown label="Load a team" value="" options={[{ value: '', label: 'Load a team’s five' }, ...teams.map((t) => ({ value: t.name, label: t.name, note: t.abbr, icon: <TeamLogo teamId={t.id} size={24} /> }))]} onChange={(v) => v && fromTeam(v)} search="Search teams" wide />
+        <button type="button" className="submit-button" onClick={many}>Choose from a list</button>
+        {ids.length > 0 && <button type="button" className="ghost-button" onClick={() => setSlots(EMPTY)}>Clear the floor</button>}
+      </div>
       <div className="lu-stage">
-        <section className="lu-court" aria-label="The five places">
+        <section className={`lu-court ${mainTeam != null ? 'tinted' : ''}`} aria-label="The five places" style={mainTeam != null ? teamVars(mainTeam) : undefined}>
           <Court />
           {slots.map((id, i) => {
             const p = id != null ? byId.get(id) : undefined;
@@ -118,7 +144,7 @@ export function Lineup() {
         <div className="empty-state lineup-empty">
           <p>{5 - ids.length} more {5 - ids.length === 1 ? 'player' : 'players'} to go.</p>
           <small>Click a place on the floor, choose from a list, or start from a team&apos;s most-used five. The analysis appears once all five places are filled.</small>
-          {ids.length === 0 && <div className="quick-teams">{QUICK.map((abbr) => { const t = teams.find((x) => x.abbr === abbr); return t && <button type="button" key={abbr} className="chip quick-team" onClick={() => fromTeam(t.name)}><TeamLogo teamId={t.id} size={18} />{t.name}</button>; })}</div>}
+          {ids.length === 0 && <div className="quick-teams">{QUICK.map((abbr) => { const t = teams.find((x) => x.abbr === abbr); return t && <button type="button" key={abbr} className="quick-team-card" style={teamVars(t.id)} onClick={() => fromTeam(t.name)}><TeamLogo teamId={t.id} size={44} /><b>{t.name}</b><small>Load their most-used five</small></button>; })}</div>}
         </div>
       ) : current?.error ? <p className="status error" role="alert">{current.error}</p> : !data ? <Loading height="30rem" /> : (
         <LineupReport data={data} order={ids} />

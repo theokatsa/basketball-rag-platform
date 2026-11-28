@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from pydantic import ValidationError
 
 from app.core.config import OPENROUTER_API_KEY, QUESTION_READER
-from app.services import fact_engine, llm_reader, query_executor
+from app.core.scope import CURRENT_SEASON, KINDS, Scope, chat_seasons, scope, use_scope
+from app.services import fact_engine, llm_reader, query_executor, season_span
 from app.services.query_executor import QueryError
 from app.services.stat_query import StatQuery
 from app.services.cache import cached
@@ -119,6 +120,37 @@ DECLINED = {
     "not_recorded": "This statistic is not recorded in the database.",
     "other": "This is outside the 2024-25 regular-season statistics in the database.",
 }
+# With several seasons (the live site); an evaluation pins one season and keeps the texts above.
+DECLINED_MANY = {
+    "other_season_or_career": "The database holds the {seasons} seasons, so careers before them, all-time records and other seasons are not in it.",
+    "playoffs": "The NBA Cup final is not in the database.",
+    "other": "This is outside the NBA statistics in the database ({seasons}).",
+}
+
+
+def declined_text(reason: str | None) -> str:
+    seasons, _ = chat_seasons()
+    if len(seasons) > 1 and (reason or "other") in DECLINED_MANY:
+        return DECLINED_MANY[reason or "other"].replace("{seasons}", f"{min(seasons)} to {max(seasons)}")
+    return DECLINED.get(reason or "other", DECLINED["other"])
+
+
+def _held_postseason(s: StatQuery) -> bool:
+    seasons, postseason = chat_seasons()
+    return s.reason == "playoffs" and postseason and s.season_type != "regular" and (s.season or scope().season) in seasons
+
+
+def _target(s: StatQuery) -> Scope | str:
+    """The season and kind of games a query asks about, or why the database cannot answer it."""
+    seasons, postseason = chat_seasons()
+    if len(seasons) == 1:
+        return scope()  # the single-season reader names no season
+    season = s.season or scope().season
+    if season not in seasons:
+        return f"The database holds the {min(seasons)} to {max(seasons)} seasons, not {season}."
+    if s.season_type != "regular" and not postseason:
+        return declined_text("playoffs")
+    return Scope(season, s.season_type)
 
 
 _writing: contextvars.ContextVar[bool] = contextvars.ContextVar("writing", default=True)
@@ -145,15 +177,82 @@ def default_reader() -> str:
 
 
 def answer_question(db: Session, question: str, season: str | None, limit: int, previous: str | None = None, query: dict | None = None, reader: str | None = None,
-                    history: list[str] | None = None) -> dict:
+                    history: list[str] | None = None, reading=None) -> dict:
     """reader "llm": a language model reads the question into a StatQuery that is calculated; "rules": the word-matching reader.
-    query: a StatQuery edited on the page, calculated as it is. history: earlier questions of the conversation, oldest first."""
+    query: a StatQuery edited on the page, calculated as it is. history: earlier questions of the conversation, oldest first.
+
+    With several seasons (the live site) a question that names no season is about the current season's regular
+    season, whichever season the page shows; the answer adds a short line on the earlier seasons. An evaluation
+    pins one season, and this changes nothing there."""
+    if len(chat_seasons()[0]) > 1:
+        with use_scope(CURRENT_SEASON):
+            return _answer_question(db, question, season, limit, previous, query, reader, history, reading)
+    return _answer_question(db, question, season, limit, previous, query, reader, history, reading)
+
+
+def _across(s: StatQuery) -> bool:
+    """A question across seasons, or about teammates and teams (season_span.py)."""
+    return s.span != "one" or s.topic == "roster"
+
+
+# The word-matching reader knows one season. With several, these words tell it which, or that it cannot answer.
+_ACROSS_WORDS = re.compile(
+    r"\b(?:each|every|all(?: the| three| of the)|last (?:two|three|\d+)|past (?:two|three|\d+)|previous (?:two|three|\d+)) seasons?\b|season by season|year by year"
+    r"|over the (?:years|seasons)|\bsince 20\d\d\b|\bimprov\w+|\bcareer\b|compared? (?:to|with) last season|from last season|(?:went|gone|go) (?:up|down)", re.I)
+_ROSTER_WORDS = re.compile(
+    r"team-?mates?|play(?:ed|s)? (?:together|alongside)|play(?:ed|s)? with each other|which teams|what teams|teams (?:has|have|did) .{0,40}play"
+    r"|(?:was|were|got|been) traded|changed teams", re.I)
+
+
+def _named_season(english: str, seasons: list[str]) -> str | None:
+    """The season a question names in words: "2023-24", "last season", "in 2024" (the season ending in 2024)."""
+    now = scope().season
+    earlier = [x for x in sorted(seasons) if x < now]
+    if named := re.search(r"\b(20\d\d)[-/](\d\d)\b", english):
+        return f"{named.group(1)}-{named.group(2)}"
+    if re.search(r"\b(?:last|previous) season\b|a season ago", english, re.I):
+        return earlier[-1] if earlier else f"the season before {now}"
+    if year := re.search(r"\b(?:in|of|during|the) (20\d\d)\b", english):
+        return f"{int(year.group(1)) - 1}-{year.group(1)[2:]}"
+    return None
+
+
+def _season_in_words(db, english: str):
+    """For the word-matching reader with several seasons: a Scope named in the question, a StatQuery for a
+    roster question, a reason to decline (str), or None when the question names no season."""
+    seasons = chat_seasons()[0]
+    if _ROSTER_WORDS.search(english):
+        from app.services.history_service import everyone
+        from app.services.query_planner import find_players
+        players = [p["full_name"] for p in find_players(english, everyone(db).to_dict("records"), limit=4)]  # any season: an injured player is still a teammate
+        traded = re.search(r"traded|changed teams", english, re.I)
+        kind = "changed_teams" if traded and not players else "teams" if traded or re.search(r"which teams|what teams|teams (?:has|have|did)", english, re.I) else "teammates"
+        if players or kind == "changed_teams":
+            named = _named_season(english, seasons)
+            return StatQuery(restated=english, topic="roster", roster=kind, players=players, seasons=[named] if named in seasons else [])
+    if _ACROSS_WORDS.search(english):
+        return "Questions across several seasons are read by the language model, which is not available right now. Ask about one season, for example \"in 2024-25\"."
+    kind = "playoffs" if re.search(r"playoffs?|post-?season|\bfinals\b", english, re.I) else "playin" if re.search(r"play-?in\b", english, re.I) else "regular"
+    now = scope().season
+    season = _named_season(english, seasons) or now
+    if season not in seasons:
+        return f"The database holds the {min(seasons)} to {max(seasons)} seasons, not {season}."
+    return Scope(season, kind) if (season, kind) != (now, scope().kind) else None
+
+
+def _answer_question(db: Session, question: str, season: str | None, limit: int, previous: str | None = None, query: dict | None = None, reader: str | None = None,
+                     history: list[str] | None = None, reading=None) -> dict:
     english = to_english(question)
     earlier = to_english(previous) if previous else None
-    note, reading = "", None
+    note, given, reading = "", reading, None
     if query is not None:
         try:
-            return _from_query(db, StatQuery.model_validate(query), question, season, limit, "edited", None)
+            edited = StatQuery.model_validate(query)
+            target = _target(edited)
+            if isinstance(target, str):
+                return _declined(target, question, "edited", query, "")
+            with use_scope(target):
+                return _from_query(db, edited, question, season, limit, "edited", None)
         except ValidationError as error:
             first = error.errors()[0]
             where = " → ".join(str(p) for p in first["loc"])
@@ -162,8 +261,18 @@ def answer_question(db: Session, question: str, season: str | None, limit: int, 
             return _declined(f"This version of the question cannot be calculated: {error}", question, "edited", query, "")
     if (reader or default_reader()) == "llm" and (season is None or season == season_name(db)):
         reading = llm_reader.read(english, earlier, [to_english(h) for h in (history or [])])
+        if reading.query is not None and not reading.query.answerable and _held_postseason(reading.query):
+            # The model declined "the playoffs" out of habit, yet named playoffs the database holds.
+            reading.query = reading.query.model_copy(update={"answerable": True, "reason": None})
         if reading.query is not None and not reading.query.answerable:
-            return _declined(DECLINED.get(reading.query.reason or "other", DECLINED["other"]), reading.query.restated or question, "llm", reading.query.model_dump(), "", reading)
+            return _declined(declined_text(reading.query.reason), reading.query.restated or question, "llm", reading.query.model_dump(), "", reading)
+        if reading.query is not None:
+            target = _target(reading.query)
+            if isinstance(target, str):
+                return _declined(target, reading.query.restated or question, "llm", reading.query.model_dump(), "", reading)
+            if target != scope():  # another season or kind of games: everything below is counted there
+                with use_scope(target):
+                    return _answer_question(db, question, None, limit, previous, None, "rules-after-llm", history, reading=reading)
         if reading.query is not None and reading.query.topic != "other":
             try:
                 return _from_query(db, reading.query, question, season, limit, "llm", reading)
@@ -173,10 +282,35 @@ def answer_question(db: Session, question: str, season: str | None, limit: int, 
                 note = f"Calculated by the rule reader: {error}"
         elif reading.query is None:
             note = f"The language model did not read the question ({reading.error}), so the rule reader did."
+    elif reader == "rules-after-llm" and given is not None:  # back here inside the season the model named
+        reading = given
+        if reading.query.topic != "other":
+            try:
+                return _from_query(db, reading.query, question, None, limit, "llm", reading)
+            except QueryError as error:
+                if error.unknown_name:
+                    return _declined(f"{error} ({scope().label})", reading.query.restated or question, "llm", reading.query.model_dump(), "", reading)
+                note = f"Calculated by the rule reader: {error}"
+    if len(chat_seasons()[0]) > 1 and reader != "rules-after-llm" and (reading is None or reading.query is None):
+        found = _season_in_words(db, english)
+        if isinstance(found, str):
+            return _declined(found, question, "rules", None, note)
+        if isinstance(found, StatQuery):
+            try:
+                return _from_query(db, found, question, season, limit, "rules", reading) | {"reader_note": note}
+            except QueryError as error:
+                return _declined(str(error), question, "rules", None, note)
+        if isinstance(found, Scope):
+            with use_scope(found):
+                return _answer_question(db, question, None, limit, previous, None, "rules-after-llm", history)
     understood = standalone(english, earlier, db)
     result = _answer(db, understood, season, limit, question)
     signals = {"reader": "rules", "calculated": result.get("intent") == "calculated", "agree": None, "fallback": reading is not None, "conditions": 0, "topic": ""}
     return result | {"understood": understood, "reader": "rules", "reader_note": note, **_reading_info(reading), "signals": signals, "confidence": confidence(signals, result["provider"])}
+
+
+def _season_info() -> dict:
+    return {"season": scope().season, "kind": scope().kind, "label": scope().label}
 
 
 def _reading_info(reading) -> dict:
@@ -195,8 +329,23 @@ def _declined(answer: str, understood: str, reader: str, query: dict | None, not
 
 def _from_query(db: Session, s: StatQuery, question: str, season: str | None, limit: int, reader: str, reading) -> dict:
     started = time.perf_counter()
-    fact = query_executor.run(db, s)
-    agree = _agreement(db, question, season, fact) if reader == "llm" else None
+    if _across(s):
+        if len(chat_seasons()[0]) == 1:
+            raise QueryError("Questions across seasons need more than one season in the database.")
+        fact = season_span.run(db, s)
+        agree = None  # the word-matching reader knows one season at a time
+    else:
+        fact = query_executor.run(db, s)
+        agree = _agreement(db, question, season, fact) if reader == "llm" else None
+        if len(chat_seasons()[0]) > 1 and s.season is None:  # no season named: the current one, then a line on the others
+            try:
+                line = season_span.earlier_line(db, s, fact)
+            except Exception:  # noqa: BLE001 - the line is extra; the answer stands without it
+                log.exception("earlier seasons")
+                db.rollback()
+                line = ""
+            if line:
+                fact.detail = f"{fact.detail} {line}".strip()
     result = _answer(db, s.restated or question, season, limit, question, fact=fact, started=started)
     signals = {"reader": reader, "calculated": True, "agree": agree, "fallback": False, "conditions": len(s.conditions), "topic": s.topic}
     return result | {"understood": s.restated or question, "reader": reader, "query": s.model_dump(), "reader_note": "", **_reading_info(reading),
@@ -258,9 +407,11 @@ def _answer(db: Session, question: str, season: str | None, limit: int, original
     retrieval_ms = round((time.perf_counter() - started) * 1000)
     db.rollback()  # read-only work is done: free the connection before the slow model call
 
+    if len(chat_seasons()[0]) > 1 and not any(step.startswith("Seasons:") for step in steps):  # several seasons: say which one, for the reader and the writer
+        steps = [f"Season: {scope().season} {KINDS[scope().kind].lower()}", *steps]
     result = {
         "answer": "", "provider": "none", "model": "", "sources": sources, "plan": steps, "intent": intent, "table": fact.table if fact else None,
-        "checks": None, "retrieval_ms": retrieval_ms, "generation_ms": 0,
+        "checks": None, "retrieval_ms": retrieval_ms, "generation_ms": 0, "season": _season_info(),
     }
     if not sources:
         reason = plan.reason if plan and plan.reason else "Nothing in the database matches all the conditions in this question."

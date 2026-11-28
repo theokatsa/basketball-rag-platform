@@ -4,8 +4,12 @@ from pydantic import BaseModel
 class PlayerSeasonStatsResponse(BaseModel):
     player_id: int
     season: str
+    kind: str = "regular"  # regular, playoffs or playin
+    team: str | None = None  # abbreviation
+    nba_team_id: int | None = None
     team_id: int | None
     position: str | None = None
+    is_rookie: bool = False  # in the NBA's rookie list for this season
     games_played: int
     minutes: float
     points: float

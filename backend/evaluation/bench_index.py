@@ -9,9 +9,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from sqlalchemy import text  # noqa: E402
 
+from app.core.scope import pin_season  # noqa: E402
 from app.db import SessionLocal  # noqa: E402
 from app.services.query_embedding_service import embed_query  # noqa: E402
 from evaluation.questions import Q  # noqa: E402
+
+pin_season("2024-25")  # results reported for the 2024-25 regular season
 
 SQL = "select id from rag_documents order by embedding <=> cast(:e as vector) limit 10"
 

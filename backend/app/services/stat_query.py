@@ -7,10 +7,20 @@ The reader never writes a number, so every number in an answer still comes from 
 The fields, the statistics and the operations were fixed on 2026-11-26, before the fourth test set
 (evaluation/web_questions.py) was collected, so that set's wording could not shape them.
 
+season and season_type were added on 2026-11-27, when the site got three seasons with their playoffs.
+They exist only for the live site: an evaluation pins one season (app/core/scope.chat_seasons), and
+then the model sees the schema and the prompt of before, without them (json_schema(multi=False)).
+
+seasons, span and roster were added on 2026-11-28, for questions across seasons (live site only, like
+season): span "each" (every season side by side), "all" (the seasons added up), "change" (from one season
+to another, "most improved"), and topic "roster" (teammates, teams played for, trades) from the box
+scores of every season (history_service.py). They are left out of the single-season schema too.
+
 topic
   season      averages, totals and rates over the season or a slice of it ("most rebounds per game")
   single_game single games ranked ("most points in a game"), or a player's or team's best game
   game_count  games that meet conditions, counted ("how many 30-point games")
+  roster      teammates and teams across seasons: `roster` says which question (multi-season schema only)
   other       what the structure cannot say: shot zones and types, defenders and matchups, duos and
               lineups, quarters, streaks, standings, similar players, team needs. The rule reader answers.
 operation
@@ -33,6 +43,9 @@ from app.services.metrics import PLAYER_BY_KEY, TEAM_BY_KEY
 STAT_KEYS = sorted(set(PLAYER_BY_KEY) | set(TEAM_BY_KEY))
 REASONS = ["other_season_or_career", "playoffs", "awards_or_draft", "not_a_statistic", "not_recorded", "other"]
 TOPICS = ["season", "single_game", "game_count", "other"]
+TOPICS_MANY = ["season", "single_game", "game_count", "roster", "other"]
+SPANS = ["one", "each", "all", "change"]
+ROSTERS = ["teammates", "former_teammates", "teams", "changed_teams", "played_for"]
 OPERATIONS = ["rank", "value", "count", "average", "sum", "list", "compare"]
 BASES = ["per_game", "total", "in_game"]  # in_game: the value in one game, to choose or count games
 MEASURE_BASES = ["per_game", "total", "per_36"]
@@ -60,7 +73,7 @@ class StatQuery(BaseModel):
     answerable: bool = True
     reason: Literal[tuple(REASONS)] | None = None  # type: ignore[valid-type]
     restated: str = Field(default="", max_length=300)  # the question as the reader understood it, in plain English
-    topic: Literal["season", "single_game", "game_count", "other"] = "season"
+    topic: Literal["season", "single_game", "game_count", "roster", "other"] = "season"
     entity: Literal["player", "team"] = "player"
     players: list[str] = Field(default_factory=list, max_length=8)
     teams: list[str] = Field(default_factory=list, max_length=6)  # the teams the question is about
@@ -78,10 +91,24 @@ class StatQuery(BaseModel):
     operation: Literal["rank", "value", "count", "average", "sum", "list", "compare"] = "rank"
     order: Literal["highest", "lowest"] = "highest"
     limit: int = Field(default=5, ge=1, le=25)
+    season: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}$")  # None: the season the site shows
+    season_type: Literal["regular", "playoffs", "playin"] = "regular"
+    # Across seasons (2026-11-28). span "one": the season above. "each": every season in `seasons` side by side.
+    # "all": the seasons in `seasons` added up. "change": from seasons[0] to seasons[1]. No seasons: every season held.
+    span: Literal["one", "each", "all", "change"] = "one"
+    seasons: list[str] = Field(default_factory=list, max_length=6)
+    # topic roster: teammates (of the players named; two players: were they teammates), former_teammates (teammates in
+    # earlier seasons, optionally now on on_teams), teams (the teams each named player played for), changed_teams
+    # (players who played for more than one team in a season), played_for (players who played for every team in on_teams).
+    roster: Literal["teammates", "former_teammates", "teams", "changed_teams", "played_for"] | None = None
 
 
-def json_schema() -> dict:
-    """The same structure for a model's structured output: every field required, nothing extra."""
+SEASON_FIELDS = {"season", "season_type", "span", "seasons", "roster"}  # left out of everything the single-season reader sees
+
+
+def json_schema(seasons: list[str] | None = None) -> dict:
+    """The same structure for a model's structured output: every field required, nothing extra.
+    seasons: the seasons the model may name; None for the single-season schema of before."""
     stat = {"type": "string", "enum": STAT_KEYS}
     nullable = lambda schema: {"anyOf": [schema, {"type": "null"}]}  # noqa: E731
     strings = {"type": "array", "items": {"type": "string"}}
@@ -98,7 +125,7 @@ def json_schema() -> dict:
         "answerable": {"type": "boolean"},
         "reason": nullable({"type": "string", "enum": REASONS}),
         "restated": {"type": "string"},
-        "topic": {"type": "string", "enum": TOPICS},
+        "topic": {"type": "string", "enum": TOPICS_MANY if seasons else TOPICS},
         "entity": {"type": "string", "enum": ["player", "team"]},
         "players": strings, "teams": strings, "on_teams": strings, "opponents": strings,
         "positions": {"type": "array", "items": {"type": "string", "enum": ["Guard", "Forward", "Center"]}},
@@ -113,4 +140,7 @@ def json_schema() -> dict:
         "operation": {"type": "string", "enum": OPERATIONS},
         "order": {"type": "string", "enum": ["highest", "lowest"]},
         "limit": {"type": "integer"},
+        **({"season": nullable({"type": "string", "enum": seasons}), "season_type": {"type": "string", "enum": ["regular", "playoffs", "playin"]},
+            "span": {"type": "string", "enum": SPANS}, "seasons": {"type": "array", "items": {"type": "string", "enum": seasons}},
+            "roster": nullable({"type": "string", "enum": ROSTERS})} if seasons else {}),
     })

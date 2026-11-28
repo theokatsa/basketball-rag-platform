@@ -10,12 +10,15 @@ from app.api.routes.rag_routes import router as rag_router
 from app.api.routes.game_routes import router as game_router
 from app.api.routes.user_routes import router as user_router
 from app.api.routes.chat_routes import router as chat_router
+from app.api.routes.season_routes import router as season_router
+from app.core.scope import CURRENT_SEASON, SEASONS, ScopeMiddleware, use_scope
 from app.db import SessionLocal, engine
-from app.services import feedback_service
+from app.services import feedback_service, history_service, similarity_service
 from app.services.league_data import warm
 from app.services.query_embedding_service import warm_up
 
 app = FastAPI(title="Basketball Analytics API")
+app.add_middleware(ScopeMiddleware)  # ?season= and ?type= of every request
 
 app.include_router(player_router, tags=["players"])
 app.include_router(search_router, tags=["search"])
@@ -23,6 +26,7 @@ app.include_router(rag_router, tags=["rag"])
 app.include_router(game_router, tags=["games"])
 app.include_router(user_router, tags=["users"])
 app.include_router(chat_router, tags=["chats"])
+app.include_router(season_router, tags=["seasons"])
 
 
 @app.get("/health")
@@ -44,6 +48,18 @@ def prepare():
     warm_up()
     with SessionLocal() as db:
         warm(db)
+    # Then the other seasons and the tables across seasons, for questions that span them ("each season",
+    # teammates, similar players over several seasons); the current season answers meanwhile.
+    try:
+        with SessionLocal() as db:
+            for season in SEASONS:
+                if season != CURRENT_SEASON:
+                    with use_scope(season):
+                        warm(db)
+            history_service.stints(db)
+            similarity_service.blended(db)
+    except Exception as error:  # noqa: BLE001 - they load on first use instead
+        logging.getLogger(__name__).warning("warming other seasons failed: %s", error)
 
 
 @app.on_event("startup")

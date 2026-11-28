@@ -50,7 +50,7 @@ export function JudgeSimilar() {
   const player = trial ? byId.get(trial.player_id) : undefined;
   return (
     <>
-      <PageHead title="Judge similar players" intro="Two methods suggest players who play like the one on top. You see their lists in random order, without knowing which is which. Pick the list that is more alike." />
+      <PageHead season={false} title="Judge similar players" intro="Two methods suggest players who play like the one on top. You see their lists in random order, without knowing which is which. Pick the list that is more alike." />
       <section className="panel wide judge">
         {state === 'loading' && <span className="skeleton" style={{ height: '22rem' }} />}
         {state === 'error' && <p className="status error" role="alert">The next pair could not be loaded. Check that the backend is running.</p>}

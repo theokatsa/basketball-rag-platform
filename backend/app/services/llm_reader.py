@@ -6,6 +6,12 @@ does not validate is retried once with the error, then given up: the rule reader
 
 READER_MODEL chooses the model (default: OPENROUTER_MODEL). With READER_CACHE set to a file, answers
 are kept there by model, prompt version and question, so an evaluation can be repeated exactly.
+
+Two prompts. With one season (an evaluation pins one, see scope.chat_seasons) the model gets RULES,
+the examples and the schema exactly as they were when the test sets were labelled ("reader-1").
+With several seasons it also names the season and the kind of games of the question ("reader-2",
+2026-11-27), and since 2026-11-28 questions across seasons and about rosters ("reader-3"): span, seasons
+and roster in stat_query.py.
 """
 
 from __future__ import annotations
@@ -21,11 +27,13 @@ import httpx
 from pydantic import ValidationError
 
 from app.core.config import LLM_TIMEOUT_SECONDS, OPENROUTER_API_KEY, OPENROUTER_BASE_URL, OPENROUTER_MODEL
+from app.core.scope import chat_seasons, scope
 from app.services.metrics import PLAYER_METRICS, TEAM_METRICS
-from app.services.stat_query import StatQuery, json_schema
+from app.services.stat_query import SEASON_FIELDS, StatQuery, json_schema
 
 log = logging.getLogger(__name__)
-PROMPT_VERSION = "reader-1"
+PROMPT_VERSION = "reader-1"  # one season; MULTI_VERSION with several (version())
+MULTI_VERSION = "reader-3"
 READER_MODEL = os.getenv("READER_MODEL", "").strip() or OPENROUTER_MODEL
 CACHE = os.getenv("READER_CACHE", "").strip()
 
@@ -67,12 +75,57 @@ Statistics for teams: {teams}
 Answer with the JSON object only."""
 
 
+# Several seasons: the database, the reasons to decline and the season rules change; the rest is RULES.
+_DATABASE_ONE = "The database holds the 2024-25 NBA regular season only:"
+_DATABASE_MANY = "The database holds the NBA seasons {seasons}, each with its regular season, play-in tournament and playoffs kept apart:"
+_DECLINE_ONE = """- other_season_or_career: any other season, careers, all-time or franchise records, "ever", "in history", "last season", current or live games, comparing seasons.
+- playoffs: playoffs, the Finals, conference finals, the play-in, the NBA Cup final."""
+_DECLINE_MANY = """- other_season_or_career: seasons not listed above, careers that reach before them, all-time or franchise records, "ever", "in history", current or live games, comparing the regular season with the playoffs in one question. Questions across the seasons listed (each season, added up, a change from one to another, teammates and teams) ARE answerable: see span and roster below.
+- playoffs: only the NBA Cup final. The playoffs, the Finals and the play-in of the seasons above ARE in the database: answer them with season_type."""
+_SEASON_ONE = """A question that names no season, or says "this season", means 2024-25. A year alone names the season that ends in it: "2025" is 2024-25, "2024" is 2023-24."""
+_SEASON_MANY = """season and season_type: the season and the kind of games the question is about.
+- season: the season the question names, or null when it names none; null and "this season" both mean {season}. "Last season" means {previous}. A year alone names the season that ends in it: "2025" is 2024-25, "2024" is 2023-24, and "the 2024 playoffs" are the playoffs of 2023-24.
+- season_type: "playoffs" for the playoffs, the Finals, conference finals, a playoff series or round; "playin" for the play-in tournament; "regular" for the regular season. A question that names no kind of games means "{kind}".
+- Everything else (averages, totals, games, minimums) is counted within that season and kind of games only.
+
+span and seasons: questions across seasons.
+- "one": one season, the season field. seasons empty.
+- "each": the same question in every season of seasons, side by side: "each season", "every season", "season by season", "year by year", "over the years", "how has his scoring changed", "the leader of every season".
+- "all": the seasons added up: "over the last three seasons", "since 2023", "in total across these seasons", "combined", "in the last two seasons". Averages are over all those games.
+- "change": from seasons[0] to seasons[1]: "did he improve", "from last season to this season", "compared with last season", "most improved", "biggest drop". order highest is the biggest rise, lowest the biggest drop.
+- seasons: oldest first; empty means every season held. "The last two seasons" are {previous} and {season}.
+- A career, "all-time", "ever" or "in history" reaches before {oldest}: decline it (other_season_or_career) unless the question limits itself to these seasons.
+
+topic "roster", with the field roster (null for every other topic): who played with whom and for which teams, over the seasons held (seasons narrows them).
+- teammates: the teammates of the one player named ("who were X's teammates in 2023-24"); with two or more players, whether they were teammates, when and where ("did X and Y play together", "were X and Y teammates").
+- former_teammates: the player's teammates of earlier seasons who are not his teammates now; with on_teams, the ones who play for those teams now ("which of X's old teammates are on the Lakers").
+- teams: the teams the players named played for, season by season ("which teams has X played for", "was X traded", "where did X play last season").
+- changed_teams: players who played for more than one team in a season (trades, moves during the season); on_teams limits it to those teams.
+- played_for: players who played for every team in on_teams ("who has played for both the Lakers and the Mavericks")."""
+
+
+def version() -> str:
+    seasons, _ = chat_seasons()
+    return PROMPT_VERSION if len(seasons) == 1 else MULTI_VERSION
+
+
+def _multi() -> bool:
+    return len(chat_seasons()[0]) > 1
+
+
 def _catalog(metrics) -> str:
     return "; ".join(f"{m.key} ({m.label})" for m in metrics)
 
 
 def _example(**fields) -> str:
-    return StatQuery.model_validate(fields).model_dump_json()
+    """One example answer; the single-season reader never sees the season fields."""
+    query = StatQuery.model_validate(fields)
+    return query.model_dump_json() if "season" in fields else query.model_dump_json(exclude=SEASON_FIELDS)
+
+
+def _with_seasons(answer: str) -> str:
+    """A single-season example as the multi-season reader sees it: every field, and no season named (null)."""
+    return StatQuery.model_validate_json(answer).model_dump_json()
 
 
 def _m(stat, basis="per_game", **more) -> dict:
@@ -96,8 +149,42 @@ EXAMPLES = [
 ]
 
 
+def _season_examples() -> list[tuple[str, str]]:
+    """Examples of the season fields, with the seasons the site holds (several seasons only)."""
+    seasons = chat_seasons()[0]
+    now, here = scope().season, scope().kind
+    before = seasons[seasons.index(now) + 1] if now in seasons and seasons.index(now) + 1 < len(seasons) else now
+    oldest = seasons[-1]
+    ending = str(int(oldest[:4]) + 1)
+    return [
+        (f"Who scored the most points in the {ending} playoffs?", _example(restated=f"Who averaged the most points per game in the {oldest} playoffs?", measure=_m("points"), operation="rank", limit=1, season=oldest, season_type="playoffs")),
+        ("Jalen Brunson's assists last season", _example(restated=f"Jalen Brunson's assists per game in the {before} regular season.", players=["Jalen Brunson"], measure=_m("assists"), operation="value", season=before, season_type="regular")),
+        ("Most rebounds in a game this season", _example(restated=f"The most rebounds in one game in {now}.", topic="single_game", measure=_m("rebounds"), operation="rank", limit=1, season=now, season_type=here)),
+        ("How has Devin Booker's scoring changed over the years?", _example(restated=f"Devin Booker's points per game in each season from {oldest} to {now}.", players=["Devin Booker"], measure=_m("points"), operation="value",
+                                                                            season=None, season_type="regular", span="each", seasons=sorted(seasons))),
+        ("most total points over the last two seasons", _example(restated=f"Who scored the most points in total in {before} and {now} together?", measure=_m("points", "total"), operation="rank", limit=1,
+                                                                 season=None, season_type="regular", span="all", seasons=sorted({before, now}))),
+        ("biggest jump in assists from last season", _example(restated=f"Which players' assists per game rose the most from {before} to {now}?", measure=_m("assists"), operation="rank", limit=5,
+                                                              season=None, season_type="regular", span="change", seasons=sorted({before, now}))),
+        ("Did Paul George and Kawhi Leonard ever play together?", _example(restated=f"Were Paul George and Kawhi Leonard teammates in any season from {oldest} to {now}?", topic="roster", roster="teammates",
+                                                                           players=["Paul George", "Kawhi Leonard"], operation="value", season=None, season_type="regular")),
+        (f"Who changed teams during the {oldest} season?", _example(restated=f"Which players played for more than one team during the {oldest} regular season?", topic="roster", roster="changed_teams", operation="list",
+                                                                    season=oldest, season_type="regular", seasons=[oldest])),
+        ("Which of Trae Young's former teammates are on the Knicks?", _example(restated="Which players who were Trae Young's teammates in earlier seasons play for the New York Knicks now?", topic="roster", roster="former_teammates",
+                                                                              players=["Trae Young"], on_teams=["New York Knicks"], operation="list", season=None, season_type="regular")),
+    ]
+
+
 def system_prompt() -> str:
-    return RULES.replace("{players}", _catalog(PLAYER_METRICS)).replace("{teams}", _catalog(TEAM_METRICS))
+    rules = RULES
+    if _multi():
+        seasons = chat_seasons()[0]
+        now = scope().season if scope().season in seasons else seasons[0]
+        previous = seasons[seasons.index(now) + 1] if seasons.index(now) + 1 < len(seasons) else f"the season before {now} (not in the database)"
+        rules = (rules.replace(_DATABASE_ONE, _DATABASE_MANY.replace("{seasons}", ", ".join(sorted(seasons))))
+                 .replace(_DECLINE_ONE, _DECLINE_MANY)
+                 .replace(_SEASON_ONE, _SEASON_MANY.replace("{season}", now).replace("{previous}", previous).replace("{kind}", scope().kind).replace("{oldest}", min(seasons))))
+    return rules.replace("{players}", _catalog(PLAYER_METRICS)).replace("{teams}", _catalog(TEAM_METRICS))
 
 
 @dataclass
@@ -115,7 +202,9 @@ _memory: dict[str, Reading] = {}
 
 
 def _key(question: str, previous: str | None, history: list[str] | None = None) -> str:
-    parts = [READER_MODEL, PROMPT_VERSION, question.strip(), (previous or "").strip()]
+    parts = [READER_MODEL, version(), question.strip(), (previous or "").strip()]
+    if _multi():  # "this season" depends on the season the site shows
+        parts.append(f"{scope().season} {scope().kind}")
     return json.dumps(parts + ([h.strip() for h in history] if history else []), ensure_ascii=False)  # without history: the key of before
 
 
@@ -135,7 +224,8 @@ _disk = _load_cache()
 
 def _messages(question: str, previous: str | None, retry: str | None, history: list[str] | None = None) -> list[dict]:
     messages = [{"role": "system", "content": system_prompt()}]
-    for asked, answer in EXAMPLES:
+    examples = [(q, _with_seasons(a)) for q, a in EXAMPLES] + _season_examples() if _multi() else EXAMPLES
+    for asked, answer in examples:
         messages += [{"role": "user", "content": f"Question: {asked}"}, {"role": "assistant", "content": answer}]
     if history:  # a conversation: resolve "he", "and at home?" and "what about Jokic?" from the earlier questions
         earlier = "; ".join(f"{n}. {h}" for n, h in enumerate(history, 1))
@@ -155,7 +245,7 @@ def _call(messages: list[dict]) -> tuple[str, dict]:
         headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}", "HTTP-Referer": "http://localhost:5173", "X-Title": "NBAmeetsdata"},
         json={
             "model": READER_MODEL, "messages": messages, "temperature": 0, "max_tokens": 900,
-            "response_format": {"type": "json_schema", "json_schema": {"name": "stat_query", "strict": True, "schema": json_schema()}},
+            "response_format": {"type": "json_schema", "json_schema": {"name": "stat_query", "strict": True, "schema": json_schema(chat_seasons()[0] if _multi() else None)}},
             "provider": {"require_parameters": True},
         },
         timeout=LLM_TIMEOUT_SECONDS,

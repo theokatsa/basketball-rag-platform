@@ -9,13 +9,13 @@ type Summary = {
   retrieval: { method: string; ndcg: number; questions: number }[];
   facts: { correct: number; total: number } | null;
   outside: { label: string; answerable: number; correct: number; should_decline: number; declined: number; model: string }[];
-  similarity: { method: string; own_half_first: number; later_half_first: number }[];
+  similarity: { method: string; own_half_first: number; later_half_first: number; next_season_first?: number }[];
 };
 
 const STEPS: [string, string][] = [
   ['Question', 'In English, or with Greek basketball words. A follow-up such as “and at home?” is made complete first.'],
   ['Reader', 'A language model turns the question into a small query: who, which games, which statistic, which calculation. It never writes a number. Without a model, a reader that matches words does this.'],
-  ['Calculation', 'The query runs over every box score of 2024-25, held in memory, with the NBA.com qualifying minimums. What the query cannot say goes to the word-matching reader.'],
+  ['Calculation', 'The query runs over every box score of the season asked about, held in memory, with the NBA.com qualifying minimums. What the query cannot say goes to the word-matching reader.'],
   ['Retrieval', 'Descriptions, such as a player’s style or who guards him, come from 3,127 documents: SQL filters, pgvector and full-text search.'],
   ['Answer', 'Written from numbered sources with citations, or the calculated sentence as it is.'],
   ['Checks', 'Every number must appear in a source and belong to the same player or team; citations must exist; an answer the system doubts says so.'],
@@ -105,11 +105,11 @@ function Results() {
         </div>
         <div>
           <h3>Similar players</h3>
-          <p className="hw-note">A player’s statistics from odd games should find his own even games first, and his first half of the season his second half.</p>
+          <p className="hw-note">A player’s statistics from odd games should find his own even games first, his first half of the season his second half{data.similarity.some((s) => s.next_season_first != null) ? ', and one season his own next season, among everyone' : ''}.</p>
           <div className="answer-table-wrap">
             <table className="answer-table hw-table">
-              <thead><tr><th scope="col">Measure</th><th scope="col" className="num">Odd/even</th><th scope="col" className="num">Halves</th></tr></thead>
-              <tbody>{data.similarity.map((s) => <tr key={s.method}><td>{s.method}</td><td className="num">{pct(s.own_half_first, 1)}</td><td className="num">{pct(s.later_half_first, 1)}</td></tr>)}</tbody>
+              <thead><tr><th scope="col">Measure</th><th scope="col" className="num">Odd/even</th><th scope="col" className="num">Halves</th>{data.similarity.some((s) => s.next_season_first != null) && <th scope="col" className="num">Next season</th>}</tr></thead>
+              <tbody>{data.similarity.map((s) => <tr key={s.method}><td>{s.method}</td><td className="num">{pct(s.own_half_first, 1)}</td><td className="num">{pct(s.later_half_first, 1)}</td>{s.next_season_first != null && <td className="num">{pct(s.next_season_first, 1)}</td>}</tr>)}</tbody>
             </table>
           </div>
         </div>
@@ -121,7 +121,7 @@ function Results() {
 export function HowItWorks() {
   return (
     <>
-      <PageHead title="How it works" intro="From a question to a checked answer, and how well each step did in the tests." />
+      <PageHead season={false} title="How it works" intro="From a question to a checked answer, and how well each step did in the tests." />
       <section className="panel wide">
         <div className="panel-header"><div><h2>The pipeline</h2><p>Numbers are calculated from the database, never written by a language model.</p></div></div>
         <ol className="pipeline">{STEPS.map(([name, text], i) => <li key={name}><span className="pipeline-no">{i + 1}</span><b>{name}</b><p>{text}</p></li>)}</ol>

@@ -6,7 +6,7 @@ The same rules live in frontend/src/components/CourtZones.tsx (zoneOf); keep the
 from sqlalchemy import text
 
 from app.services.cache import cached, rows
-from app.core.config import ACTIVE_SEASON_SQL
+from app.core.scope import scope
 
 ZONE_SQL = """
 case
@@ -29,7 +29,6 @@ case
 end
 """
 OPPONENT_SQL = "case when split_part(sc.matchup, ' vs ', 1) = t.abbreviation then split_part(sc.matchup, ' vs ', 2) else split_part(sc.matchup, ' vs ', 1) end"
-SEASON = f"sc.season = {ACTIVE_SEASON_SQL}"
 COUNTS = "count(*) as attempts, sum(sc.shot_made::int) as made"
 
 
@@ -38,15 +37,15 @@ def player_zones(db, opponent: str | None = None):
         condition = f"and {OPPONENT_SQL} = :opponent" if opponent else ""
         return rows(db, text(f"""
             select sc.player_id, {ZONE_SQL} as zone, {COUNTS}
-            from shot_charts sc left join teams t on t.id = sc.team_id
-            where {SEASON} {condition} group by 1, 2
+            from {scope().table("shot_charts")} sc left join teams t on t.id = sc.team_id
+            where {scope().where("sc")} {condition} group by 1, 2
         """), {"opponent": opponent} if opponent else {})
 
     return cached(("player_zones", opponent), load)
 
 
 def league_zones(db):
-    return cached("league_zones", lambda: rows(db, text(f"select {ZONE_SQL} as zone, {COUNTS} from shot_charts sc where {SEASON} group by 1")))
+    return cached("league_zones", lambda: rows(db, text(f"select {ZONE_SQL} as zone, {COUNTS} from {scope().table('shot_charts')} sc where {scope().where('sc')} group by 1")))
 
 
 def team_zones(db, side: str):
@@ -56,8 +55,8 @@ def team_zones(db, side: str):
         join = "" if side == "offense" else f"join teams o on o.abbreviation = {OPPONENT_SQL}"
         return rows(db, text(f"""
             select {team} as team_id, {ZONE_SQL} as zone, {COUNTS}
-            from shot_charts sc join teams t on t.id = sc.team_id {join}
-            where {SEASON} group by 1, 2
+            from {scope().table("shot_charts")} sc join teams t on t.id = sc.team_id {join}
+            where {scope().where("sc")} group by 1, 2
         """))
 
     return cached(("team_zones", side), load)

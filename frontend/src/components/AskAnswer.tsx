@@ -10,7 +10,9 @@ type Checks = { numbers: number; unsupported_numbers: string[]; misattributed?: 
 type Table = { columns: string[]; rows: (string | number)[][] };
 export type Answer = { options: string[]; understood: string; table: Table | null; answer: string; provider: string; model: string; sources: Source[]; plan: string[]; intent: string; checks: Checks | null; retrieval_ms: number; generation_ms: number; ask_id?: string | null; model_error?: string | null;
   reader?: 'llm' | 'rules' | 'edited'; query?: StatQuery | null; reader_note?: string; reader_model?: string;
-  confidence?: number; signals?: { agree?: boolean | null; fallback?: boolean; calculated?: boolean } };
+  confidence?: number; signals?: { agree?: boolean | null; fallback?: boolean; calculated?: boolean };
+  /** The season and kind of games the answer counts. */
+  season?: { season: string; kind: string; label: string } | null };
 
 /** Why this answer may be a misreading, or null: the two readers disagree, a fallback answered, or documents did. */
 function doubt(result: Answer): string | null {
@@ -22,8 +24,8 @@ function doubt(result: Answer): string | null {
 }
 
 const FOLLOW_UPS = ['And at home?', 'What about Jokic?', 'And against the Celtics?'];
-export const SCOPE = 'The 2024-25 regular season: box scores, shots, matchups, two-man lineups and team results.';
-export const NOT_COVERED = 'Careers and other seasons, playoffs, awards and the draft, and anything that is not a statistic, such as character, health or contracts.';
+export const SCOPE = 'The 2023-24, 2024-25 and 2025-26 seasons, each with its regular season, play-in and playoffs: box scores, shots, matchups, two-man lineups and team results. A question without a season is about the one chosen at the top of the page.';
+export const NOT_COVERED = 'Careers and earlier seasons, comparing two seasons in one question, awards and the draft, and anything that is not a statistic, such as character, health or contracts.';
 
 function status(result: Answer): { label: string; tone: 'good' | 'plain' | 'warn' | 'accent' } {
   switch (result.provider) {
@@ -107,6 +109,7 @@ export function AskAnswer({ result, question, busy, onAsk, onRecalculate }: { re
       <article className={`answer-card tone-${tag.tone}`}>
         <header className="answer-meta">
           <span className="answer-status"><i aria-hidden="true" />{tag.label}</span>
+          {result.season && !declined && <span className="kind-tag answer-season" title="The season and games this answer counts">{result.season.label}</span>}
           {seconds > 0 && <small>{seconds < 1 ? `${Math.round(seconds * 1000)} ms` : `${seconds.toFixed(1)} s`}</small>}
         </header>
         {result.understood && result.understood !== question.trim() && <p className="answer-understood">Understood as “{result.understood}”</p>}

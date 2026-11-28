@@ -15,7 +15,7 @@ from app.services.metrics import TEAM_METRICS, Metric, find_metrics
 from app.services.query_planner import has
 from app.services.recommend_service import team_targets
 from app.services.question_reader import LEAST, TOP, WORST, Fact, Query, descending, describe_plan, eligible, group_words, ids_of, slice_games, sum_players, sum_teams, wants_total, where_words
-from app.core.config import ACTIVE_SEASON_SQL
+from app.core.scope import scope
 
 NEED_WORDS = {"tpa": "threes attempted", "fta": "free throws attempted", "fga": "shots", "defended_fga": "shots defended", "minutes": "minutes"}
 ORDINALS = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4, "last": 4, "final": 4}
@@ -435,7 +435,8 @@ def _team_shots_allowed(db, q: Query, tests, name) -> Fact | None:
 
 # ------------------------------------------------------------------ pairs, matchups, lineups
 
-PAIRS = f"select * from player_pairs where season = {ACTIVE_SEASON_SQL}"
+def _pairs() -> str:
+    return f"select * from {scope().table('player_pairs')} where {scope().where()}"
 
 
 def pair_answer(db, q: Query) -> Fact | None:
@@ -447,7 +448,7 @@ def pair_answer(db, q: Query) -> Fact | None:
     worst = bool(has(r"worst|weakest|lowest", q.low))
     if len(q.players) == 2:
         a, b = q.players
-        found = rows(db, text(f"{PAIRS} and player_a = any(:ids) and player_b = any(:ids) order by minutes desc"), {"ids": ids_of(q.players)})
+        found = rows(db, text(f"{_pairs()} and player_a = any(:ids) and player_b = any(:ids) order by minutes desc"), {"ids": ids_of(q.players)})
         plan = describe_plan(q, "Shared minutes")
         if not found:
             return Fact("Pair", f"{a['full_name']} and {b['full_name']} did not share the court for the same team.", "", plan=plan)
@@ -460,7 +461,7 @@ def pair_answer(db, q: Query) -> Fact | None:
         return None
     if q.players:
         me = q.players[0]
-        found = rows(db, text(f"{PAIRS} and :p in (player_a, player_b) and minutes >= 200 and net_rating is not null order by net_rating {'asc' if worst else 'desc'} limit 5"), {"p": me["player_id"]})
+        found = rows(db, text(f"{_pairs()} and :p in (player_a, player_b) and minutes >= 200 and net_rating is not null order by net_rating {'asc' if worst else 'desc'} limit 5"), {"p": me["player_id"]})
         if not found:
             return None
         others = [r["player_b"] if r["player_a"] == me["player_id"] else r["player_a"] for r in found]
@@ -469,7 +470,7 @@ def pair_answer(db, q: Query) -> Fact | None:
     chosen = q.teams or q.roster
     by_minutes = bool(has(r"most minutes|most (?:time|often)|played (?:the )?most", q.low))
     found = rows(
-        db, text(f"{PAIRS} and minutes >= 200 and net_rating is not null {'and nba_team_id = any(:t)' if chosen else ''} order by {'minutes' if by_minutes else 'net_rating'} {'asc' if worst else 'desc'} limit 6"),
+        db, text(f"{_pairs()} and minutes >= 200 and net_rating is not null {'and nba_team_id = any(:t)' if chosen else ''} order by {'minutes' if by_minutes else 'net_rating'} {'asc' if worst else 'desc'} limit 6"),
         {"t": ids_of(chosen)} if chosen else {},
     )
     if not found:
@@ -490,7 +491,7 @@ def duel(db, q: Query) -> Fact | None:
     passive = re.search(r"guarded by|defended by|against|as (?:his|the|a) defender|when .*(?:guards?|defends?)", q.low, re.I)
     off, guard = (b, a) if not passive and has(r"guard(?:s|ed|ing)?|defend(?:s|ed|ing)?|stop\w*|hold|held", q.low) else (a, b)
     found = rows(db, text(
-        f"select * from player_matchups where season = {ACTIVE_SEASON_SQL} and ((off_player_id = :a and def_player_id = :b) or (off_player_id = :b and def_player_id = :a))"
+        f"select * from {scope().table('player_matchups')} where {scope().where()} and ((off_player_id = :a and def_player_id = :b) or (off_player_id = :b and def_player_id = :a))"
     ), {"a": off["player_id"], "b": guard["player_id"]})
     plan = describe_plan(q, "Defensive matchups")
     if not found:

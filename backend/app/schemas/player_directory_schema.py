@@ -23,3 +23,4 @@ class PlayerDirectoryRowResponse(BaseModel):
     free_throw_pct: float | None
     position: str | None = None
     age: int | None = None
+    is_rookie: bool = False  # in the NBA's rookie list for this season

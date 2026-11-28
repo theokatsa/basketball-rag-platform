@@ -78,7 +78,7 @@ export function Account() {
   const bars = (rows: [string, number][]) => <div className="simple-bars">{rows.map(([label, v]) => <div key={label}><span>{label}</span><b>{v}</b><i><em style={{ width: `${(v / Math.max(1, rows[0][1])) * 100}%` }} /></i></div>)}</div>;
   return (
     <>
-      <PageHead title={user.display_name} intro={`${user.email}. Member since ${formatDate(user.created_at.slice(0, 10))}.`}><button type="button" className="ghost-button" onClick={() => { void signOut().then(() => go('home')); }}>Sign out</button></PageHead>
+      <PageHead season={false} title={user.display_name} intro={`${user.email}. Member since ${formatDate(user.created_at.slice(0, 10))}.`}><button type="button" className="ghost-button" onClick={() => { void signOut().then(() => go('home')); }}>Sign out</button></PageHead>
       {error ? <p className="status error">{error}</p> : !data ? <Loading /> : (
         <>
           <div className="account-tiles">{([[total, 'player views'], [data.views.length, 'different players'], [data.visits, 'visits'], [favoriteIds.length, 'shortlisted']] as const).map(([v, label]) => <div className="panel" key={label}><strong>{v}</strong><span>{label}</span></div>)}</div>

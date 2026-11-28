@@ -2,6 +2,9 @@
 
 Nothing here is a trained model. Every figure is a weighted mix of stored statistics, and
 small samples are pulled toward the league (or the player's own) average.
+
+Scores, fit and lineups need a full season's sample, so they always come from the regular season of
+the scope's year (`_regular`). Matchups (defenders, head to head) follow the scope, playoffs included.
 """
 
 from __future__ import annotations
@@ -11,26 +14,32 @@ from sqlalchemy import text
 
 from app.services.cache import cached, rows
 from app.services.stat_vectors import FEATURES
-from app.core.config import ACTIVE_SEASON_SQL
+from app.core.scope import scope, use_scope
 
-LATEST = ACTIVE_SEASON_SQL
 MIN_POOL_GAMES, MIN_POOL_MINUTES = 20, 12
 MATCHUP_PRIOR = 60  # possessions at the player's own average added to every matchup
 USAGE_COST = 0.6  # points per possession lost per unit of extra usage: one usage point costs 0.6 points per 100 (a cautious value)
 
-_PROFILE = text(f"""
+def _regular():
+    """The regular season of the scope's year."""
+    return use_scope(scope().season)
+
+
+def _profile_sql():
+    s = scope().sql
+    return text(f"""
     with box as (
         select player_id, count(*) as games, sum(minutes) as mins, sum(points) as pts, sum(fgm) as fgm, sum(fga) as fga,
                sum(tpm) as tpm, sum(tpa) as tpa, sum(ftm) as ftm, sum(fta) as fta, sum(oreb) as oreb, sum(dreb) as dreb,
                sum(ast) as ast, sum(stl) as stl, sum(blk) as blk, sum(tov) as tov
-        from player_box_scores where season = {LATEST} group by player_id
+        from player_box_scores where season = {s} group by player_id
     )
     select b.*, p.full_name, t.nba_team_id, pp.position, pp.height,
            a.ast_pct, a.oreb_pct, a.dreb_pct, a.usg_pct, a.possessions, a.defended_fga, a.defended_fg_diff
     from box b
     join players p on p.id = b.player_id
-    join player_advanced_stats a on a.player_id = b.player_id and a.season = {LATEST}
-    left join player_season_stats s on s.player_id = b.player_id and s.season = {LATEST}
+    join player_advanced_stats a on a.player_id = b.player_id and a.season = {s}
+    left join player_season_stats s on s.player_id = b.player_id and s.season = {s}
     left join teams t on t.id = s.team_id
     left join player_profiles pp on pp.player_id = b.player_id
 """)
@@ -61,7 +70,7 @@ def main_position(p: dict) -> str:
 
 def load_profiles(db) -> dict[int, dict]:
     def load():
-        people = [{k: (int(v) if hasattr(v, "as_tuple") else v) for k, v in r.items()} for r in rows(db, _PROFILE)]
+        people = [{k: (int(v) if hasattr(v, "as_tuple") else v) for k, v in r.items()} for r in rows(db, _profile_sql())]
         people = [p for p in people if p["mins"]]
 
         def total(key):
@@ -110,12 +119,13 @@ def load_profiles(db) -> dict[int, dict]:
                 p[out] = int(round(100 * float(np.searchsorted(ordered, p[key], side="right")) / len(ordered)))
         return {p["player_id"]: p for p in people}
 
-    return cached("profiles", load)
+    with _regular():
+        return cached("profiles", load)
 
 
 def _baselines(db) -> dict[int, float]:
     """Each scorer's own points per matchup possession."""
-    sql = text(f"select off_player_id, (sum(points) / sum(possessions))::float as v from player_matchups where season = {LATEST} group by 1")
+    sql = text(f"select off_player_id, (sum(points) / sum(possessions))::float as v from {scope().table('player_matchups')} where {scope().where()} group by 1")
     return cached("matchup_base", lambda: {r["off_player_id"]: r["v"] for r in rows(db, sql)})
 
 
@@ -133,7 +143,7 @@ def defenders(db, player_id: int):
         for column, other, out in (("off_player_id", "def_player_id", "guarded_by"), ("def_player_id", "off_player_id", "guarded")):
             found = rows(db, text(f"""
                 select {other} as other_id, games, possessions, points, fgm, fga, tpm, tpa, tov, blk, ast, seconds
-                from player_matchups where {column} = :id and season = {LATEST} order by possessions desc
+                from {scope().table("player_matchups")} where {column} = :id and {scope().where()} order by possessions desc
             """), {"id": player_id})
             for m in found:
                 base = own if out == "guarded_by" else bases.get(m["other_id"])
@@ -153,7 +163,7 @@ def head_to_head(db, ids: list[int]):
     base = _baselines(db)
     found = rows(db, text(f"""
         select off_player_id, def_player_id, games, seconds, possessions, points, fgm, fga, tpm, tpa, ftm, fta, ast, tov, blk
-        from player_matchups where season = {LATEST} and off_player_id = any(:ids) and def_player_id = any(:ids)
+        from {scope().table("player_matchups")} where {scope().where()} and off_player_id = any(:ids) and def_player_id = any(:ids)
     """), {"ids": ids})
     return [{**r, "usual": base[r["off_player_id"]] * 100} for r in found]
 
@@ -184,7 +194,7 @@ def player_fit(db, player_id: int):
         ideal = [{"player_id": p["player_id"], "score": p["score"], "usage": (p["usg_pct"] or 0) * 100, "reasons": _reasons(needs, p)} for _, p in candidates[:6]]
         pairs = rows(db, text(f"""
             select case when player_a = :id then player_b else player_a end as other_id, nba_team_id, games, minutes, net_rating, off_rating, def_rating
-            from player_pairs where season = {LATEST} and (player_a = :id or player_b = :id) and minutes >= 200
+            from player_pairs where season = {scope().sql} and (player_a = :id or player_b = :id) and minutes >= 200
             order by net_rating desc
         """), {"id": player_id})
         matchups = defenders(db, player_id)
@@ -196,7 +206,7 @@ def player_fit(db, player_id: int):
                    avg(b.points + 0.4 * b.fgm - 0.7 * b.fga - 0.4 * (b.fta - b.ftm) + 0.7 * b.oreb + 0.3 * b.dreb + b.stl + 0.7 * b.ast + 0.7 * b.blk - 0.4 * b.pf - b.tov)::float as game_score
             from player_box_scores b
             join team_box_scores o on o.nba_game_id = b.nba_game_id and o.nba_team_id <> b.nba_team_id
-            where b.player_id = :id and b.season = {LATEST} and b.minutes >= 5
+            where b.player_id = :id and b.season = {scope().sql} and b.minutes >= 5
             group by 1 having count(*) >= 2 order by game_score desc
         """), {"id": player_id})
         return {
@@ -212,7 +222,8 @@ def player_fit(db, player_id: int):
             "baseline": matchups["baseline"],
         }
 
-    return cached(("fit", player_id), load)
+    with _regular():
+        return cached(("fit", player_id), load)
 
 
 _FEATURE_LABELS = {
@@ -244,13 +255,18 @@ def explain_similarity(vectors, a: int, b: int) -> dict:
 
 
 def analyze_lineup(db, ids: list[int]):
+    with _regular():
+        return _analyze_lineup(db, ids)
+
+
+def _analyze_lineup(db, ids: list[int]):
     profiles = load_profiles(db)
     five = [profiles[i] for i in dict.fromkeys(ids) if i in profiles]
     if len(five) != 5:
         return None
     people = list(profiles.values())
     weight = np.array([p["mins"] for p in people], dtype=float)
-    league = cached("league_rating", lambda: rows(db, text(f"select (100 * sum(points) / sum(fga + 0.44 * fta - oreb + tov))::float as v from team_box_scores where season = {LATEST}"))[0]["v"])
+    league = cached("league_rating", lambda: rows(db, text(f"select (100 * sum(points) / sum(fga + 0.44 * fta - oreb + tov))::float as v from team_box_scores where season = {scope().sql}"))[0]["v"])
 
     def mean(pick):
         return float(np.average([pick(p) or 0 for p in people], weights=weight))
@@ -312,7 +328,7 @@ def analyze_lineup(db, ids: list[int]):
     ]
     pairs = rows(db, text(f"""
         select player_a, player_b, sum(minutes)::float as minutes, (sum(net_rating * minutes) / sum(minutes))::float as net_rating
-        from player_pairs where season = {LATEST} and player_a = any(:ids) and player_b = any(:ids) and minutes > 0
+        from player_pairs where season = {scope().sql} and player_a = any(:ids) and player_b = any(:ids) and minutes > 0
         group by 1, 2 having sum(minutes) >= 50
     """), {"ids": ids})
     heights = [p["inches"] for p in five if p["inches"]]
@@ -330,7 +346,7 @@ def _opponents(db, five, profiles):
     bases = _baselines(db)
     met = {(m["off_player_id"], m["def_player_id"]): m for m in rows(db, text(f"""
         select off_player_id, def_player_id, possessions, points from player_matchups
-        where season = {LATEST} and (off_player_id = any(:ids) or def_player_id = any(:ids))
+        where season = {scope().sql} and (off_player_id = any(:ids) or def_player_id = any(:ids))
     """), {"ids": ids})}
     spread = float(np.std([p["overall"] for p in profiles.values() if p["mpg"] >= 20])) or 1
 

@@ -13,6 +13,7 @@ import difflib
 import re
 from dataclasses import dataclass, field
 
+from app.core.scope import scope
 from app.services.text_utils import normalize_name
 
 YOUNG_MAX_AGE, VETERAN_MIN_AGE = 24, 33
@@ -252,7 +253,8 @@ def make_plan(question: str, season: str, people: list[dict], teams: list[dict])
     if year := outside_season(question, season):
         plan.intent, plan.reason = "out_of_scope", f"The database covers {season} only, and the question is about {year}."
         return plan
-    if topic := has(OTHER_TOPICS, question):
+    if (topic := has(OTHER_TOPICS, question)) and not (not scope().regular and re.fullmatch(r"playoffs?|finals|championships?", topic.group(), re.I)):
+        # Inside the playoffs (the scope a reader chose), "playoffs" and "finals" describe the games held.
         plan.intent, plan.reason = "out_of_scope", f"The database holds {season} regular season statistics and nothing about \"{topic.group()}\"."
         return plan
 

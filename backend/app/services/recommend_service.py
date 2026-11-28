@@ -13,7 +13,7 @@ import numpy as np
 from app.services import league_data as data
 from app.services.audience_service import links, viewers
 from app.services.insight_service import SKILLS, load_profiles, main_position
-from app.services.similarity_service import explain, matrix, role_name, table
+from app.services.similarity_service import blended, explain, matrix, role_name
 from app.services.stat_vectors import load_season
 from app.services.style_model import similarity
 
@@ -106,12 +106,12 @@ def suggest(db, favorites: list[int], compared: list[int], viewed: list[int], li
         seed = order[int(weighted[:, n].argmax())]
         alike = close[order.index(seed), n] >= MIN_MATCH
         if not alike and n in source:  # chosen for what people open, not for how he plays
-            items.append({"player_id": ids[n], "because_of": None, "similarity": None, "shared": [], "also_viewed_with": source[n], "archetype": table(db).at[ids[n], "archetype"]})
+            items.append({"player_id": ids[n], "because_of": None, "similarity": None, "shared": [], "also_viewed_with": source[n], "archetype": blended(db).at[ids[n], "archetype"]})
             continue
-        shared = [t for t in explain(db, seed, ids[n])["alike"] if t["high"]][:3]
+        shared = [t for t in explain(db, seed, ids[n], "seasons")["alike"] if t["high"]][:3]
         items.append({
             "player_id": ids[n], "because_of": seed, "similarity": float(close[order.index(seed), n]), "shared": [t["label"].lower().removeprefix("shots: ") for t in shared],
-            "also_viewed_with": source.get(n) if together[n] > 0.3 else None, "archetype": table(db).at[ids[n], "archetype"],
+            "also_viewed_with": source.get(n) if together[n] > 0.3 else None, "archetype": blended(db).at[ids[n], "archetype"],
         })
     return {"basis": "interests", "items": _describe(db, items)}
 
@@ -129,7 +129,7 @@ def _describe(db, items: list[dict]) -> list[dict]:
 def _starters(db, ids, allowed, quality, limit) -> list[dict]:
     """Nothing known about the person yet: regular starters, by quality and by what people open,
     at most two of each role so the list is not one kind of player."""
-    frame, folk = table(db), data.people(db)
+    frame, folk = blended(db), data.people(db)
     seen = viewers(db, 30)
     popular = np.array([seen.get(p, 0.0) for p in ids], dtype=float)
     popular = popular / popular.max() if popular.max() > 0 else popular

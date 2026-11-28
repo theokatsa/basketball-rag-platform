@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
+import { useSeasonView } from '../season';
 import { useApp } from '../AppContext';
 import { Avatar } from '../components/Avatar';
 import { LoadError, Loading, PageHead, PlayerCell, RowActions, Segmented, TeamLogo } from '../components/Common';
 import { TeamSelect } from '../components/Dropdown';
 import { Pagination, usePaged } from '../components/Pagination';
-import { formatStat, playsPosition, POSITIONS, qualifies, statByKey } from '../stats';
+import { formatStat, playsPosition, POSITIONS, qualifies, statByKey, minGames } from '../stats';
 import { teamVars } from '../teamColors';
 import type { PlayerDirectoryRow } from '../types';
 import { usePersisted } from '../usePersisted';
@@ -17,6 +18,7 @@ type Row = { p: PlayerDirectoryRow; age: number; v: number };
 
 export function YoungTalent() {
   const { players, totals, loading, error, open } = useApp();
+  const season = useSeasonView();
   const [maxAge, setMaxAge] = usePersisted('young-age', '22');
   const [position, setPosition] = usePersisted('young-pos', '');
   const [club, setClub] = usePersisted('young-club', '');
@@ -26,7 +28,7 @@ export function YoungTalent() {
   const pool = useMemo(() => players.flatMap((p): Row[] => {
     const t = totals[p.player_id];
     const age = statByKey('age').get(p, t), v = stat.get(p, t);
-    if (age == null || v == null || age > 24 || (p.games_played ?? 0) < 20 || !qualifies(stat, t) || !playsPosition(p, position) || (club && p.club_full_name !== club)) return [];
+    if (age == null || v == null || age > 24 || (p.games_played ?? 0) < minGames(20) || !qualifies(stat, t) || !playsPosition(p, position) || (club && p.club_full_name !== club)) return [];
     return [{ p, age, v }];
   }).sort((a, b) => (stat.lowerIsBetter ? a.v - b.v : b.v - a.v)), [players, totals, stat, position, club]);
   const rows = useMemo(() => pool.filter((r) => r.age <= Number(maxAge)), [pool, maxAge]);
@@ -38,7 +40,7 @@ export function YoungTalent() {
   const width = (v: number) => Math.max(2, ((v - lo) / (hi - lo || 1)) * 100);
   return (
     <>
-      <PageHead title="Young talent" intro={`The best players by age in 2024-25, ranked by ${stat.label.toLowerCase()}. At least 20 games played.`} />
+      <PageHead season={false} title="Young talent" intro={`The best players by age in the ${season.long}, ranked by ${stat.label.toLowerCase()}. At least ${minGames(20)} ${minGames(20) === 1 ? 'game' : 'games'} played.`} />
       {!loading && (
         <section className="age-strip" aria-label="Best player at each age">
           {bestByAge.map(({ age, best }) => (

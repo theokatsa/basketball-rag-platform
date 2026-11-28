@@ -105,10 +105,26 @@ def load_model() -> dict:
     return {k: stored[k] for k in stored.files}
 
 
-def project(x: np.ndarray, kind: str = "overall") -> np.ndarray:
+def standardise(x: np.ndarray, season: str | None = None) -> np.ndarray:
+    """Features against the league of their season: a model learned on several seasons keeps each
+    season's mean and spread, so a league that shoots more threes every year does not make a player of
+    one season look like the players of another. A season the model has not seen uses their average."""
     model = load_model()
-    z = np.clip((x - model["mean"]) / model["spread"], -4, 4)
+    mean, spread = model["mean"], model["spread"]
+    if season is not None and "season_names" in model:
+        known = [str(s) for s in model["season_names"]]
+        if season in known:
+            mean, spread = model["season_means"][known.index(season)], model["season_spreads"][known.index(season)]
+    return np.clip((x - mean) / spread, -4, 4)
+
+
+def project_z(z: np.ndarray, kind: str = "overall") -> np.ndarray:
+    model = load_model()
     return z @ model[kind] if kind == "overall" else z[:, STYLE] @ model[kind]
+
+
+def project(x: np.ndarray, kind: str = "overall", season: str | None = None) -> np.ndarray:
+    return project_z(standardise(x, season), kind)
 
 
 def similarity(distance, kind: str = "overall"):

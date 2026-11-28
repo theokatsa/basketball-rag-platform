@@ -20,7 +20,10 @@ sys.stdout.reconfigure(encoding="utf-8")
 
 from sqlalchemy import text  # noqa: E402
 
+from app.core.scope import pin_season  # noqa: E402
 from app.db import SessionLocal  # noqa: E402
+
+pin_season("2024-25")  # results reported for the 2024-25 regular season
 
 
 def sign_test(wins: int, losses: int) -> float:

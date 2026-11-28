@@ -6,17 +6,17 @@ import { LoadError, Loading, TeamLogo } from '../components/Common';
 import { ChevronIcon } from '../components/Icons';
 import { MostViewed } from '../components/MostViewed';
 import { Suggested } from '../components/Suggested';
-import { formatStat, qualifies, statByKey } from '../stats';
+import { formatStat, qualifies, statByKey, minGames } from '../stats';
 import type { BestGame, FormRow, FormStat, PlayerDirectoryRow } from '../types';
 import { useApi } from '../useApi';
 import { teamVars } from '../teamColors';
 import { formatDate } from '../utils';
 import { rememberFor } from '../usePersisted';
+import { useSeasonView } from '../season';
 
 const BOARDS = ['points', 'rebounds', 'assists', 'steals', 'blocks', 'threes'];
 const SPOT_STATS = ['points', 'rebounds', 'assists', 'ts'];
-// Counted from the database on 2026-11-26 (shot_charts, player_matchups, team_box_scores); one season.
-const PROOF: [string, string][] = [['217,398', 'shots mapped'], ['65,946', 'defender matchups'], ['1,230', 'games'], ['569', 'players']];
+type Summary = { games: number; players: number; shots: number; matchups: number };
 
 type Ranking = { items: { player_id: number; viewers: number }[] };
 
@@ -26,7 +26,7 @@ function MostSearched() {
   const today = useApi<Ranking>('/audience/players?view=most&days=1&limit=5');
   const week = useApi<Ranking>(today.data && today.data.items.length < 5 ? '/audience/players?view=most&days=7&limit=5' : null);
   const ranking = today.data && today.data.items.length >= 5 ? today.data : week.data;
-  const league = useMemo(() => players.filter((p) => (p.games_played ?? 0) >= 40 && (p.minutes ?? 0) >= 15), [players]);
+  const league = useMemo(() => players.filter((p) => (p.games_played ?? 0) >= minGames(40) && (p.minutes ?? 0) >= 15), [players]);
   if (today.error) return null;
   if (!ranking) return <Loading height="16rem" />;
   const list = ranking.items.flatMap((item) => { const p = byId.get(item.player_id); return p ? [{ p, viewers: item.viewers }] : []; });
@@ -94,12 +94,15 @@ function Reveal({ className = '', children }: { className?: string; children: Re
 }
 
 /** "217,398" counts up from zero the first time it is seen; people who prefer less motion see the number at once. */
-function CountUp({ value }: { value: string }) {
+export function CountUp({ value }: { value: string }) {
   const target = Number(value.replace(/,/g, ''));
   const [shown, setShown] = useState(() => (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? target : 0));
   const ref = useRef<HTMLSpanElement>(null);
+  const counted = useRef(false);
   useEffect(() => {
+    if (counted.current) { setShown(target); return; }  // counted once already: a new number shows at once
     if (shown === target || !ref.current) return;
+    counted.current = true;
     let frame = 0;
     const seen = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
@@ -114,7 +117,7 @@ function CountUp({ value }: { value: string }) {
     });
     seen.observe(ref.current);
     return () => { seen.disconnect(); cancelAnimationFrame(frame); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [target]); // eslint-disable-line react-hooks/exhaustive-deps
   return <span ref={ref}>{shown.toLocaleString('en-US')}</span>;
 }
 
@@ -183,7 +186,7 @@ function LeaderCarousel({ onFull }: { onFull: (key: string) => void }) {
   const swiped = useRef(false); // a swipe that ends on a player should not open him
   const boards = useMemo(() => BOARDS.map((key) => {
     const stat = statByKey(key);
-    const rows = players.filter((p) => (p.games_played ?? 0) >= 40).map((p) => ({ p, v: stat.get(p, totals[p.player_id]) })).filter((r): r is { p: PlayerDirectoryRow; v: number } => r.v != null).sort((a, b) => b.v - a.v).slice(0, 5);
+    const rows = players.filter((p) => (p.games_played ?? 0) >= minGames(40)).map((p) => ({ p, v: stat.get(p, totals[p.player_id]) })).filter((r): r is { p: PlayerDirectoryRow; v: number } => r.v != null).sort((a, b) => b.v - a.v).slice(0, 5);
     return { key, stat, rows };
   }), [players, totals]);
   const count = boards.length;
@@ -261,27 +264,31 @@ export function Home() {
   const { byId, loading, error, openGame, go, user } = useApp();
   const showBoard = (key: string) => { rememberFor('top', 'top-stat', key); go('top'); };
   const best = useApi<BestGame[]>('/players/best-games?limit=6');
+  const season = useSeasonView();
+  // Counted for the chosen season and kind of games.
+  const summary = useApi<Summary>('/season-summary').data;
+  const proof = summary ? ([[summary.shots, 'shots mapped'], [summary.matchups, 'defender matchups'], [summary.games, 'games'], [summary.players, 'players']] as [number, string][]).filter(([n]) => n > 0) : [];
   if (error) return <LoadError message={error} />;
   return (
     <>
       <section className="home-hero">
         <div className="home-hero-main">
-          <span className="hero-kicker">The 2024-25 NBA season, in numbers</span>
+          <span className="hero-kicker">The {season.season} NBA season, in numbers</span>
           <h1>Every shot.<br />Every matchup.<br /><em>Every answer.</em></h1>
           <p>Scout any player in plain language. Each answer comes with the shots, box scores and defender matchups behind it, so you can check it yourself.</p>
           <div className="hero-actions">
             <button type="button" className="submit-button" onClick={() => go('scout')}>Ask the scout</button>
             <button type="button" className="ghost-button" onClick={() => go('players')}>Browse players</button>
           </div>
-          <dl className="hero-proof">{PROOF.map(([n, label]) => <div key={label}><dt><CountUp value={n} /></dt><dd>{label}</dd></div>)}</dl>
+          <dl className="hero-proof">{proof.map(([n, label]) => <div key={label}><dt><CountUp value={n.toLocaleString('en-US')} /></dt><dd>{label}</dd></div>)}</dl>
         </div>
         {!loading && <LeaderCarousel onFull={showBoard} />}
       </section>
       {user && !loading && <Reveal><Suggested withShortlist /></Reveal>}
       {!loading && <MostSearched />}
-      {!loading && <HotAndCold />}
+      {!loading && season.regular && <HotAndCold />}
       {!loading && <Reveal className="home-band violet"><MostViewed /></Reveal>}
-      <Band tone="cool" title="Best games of the season" note="The six highest Game Scores of 2024-25">
+      <Band tone="cool" title={season.regular ? 'Best games of the season' : 'Best games of the playoffs'} note={`The six highest Game Scores of the ${season.long}`}>
         {best.error ? <LoadError message={best.error} /> : !best.data || loading ? <Loading height="12rem" /> : (
           <div className="best-grid">
             {best.data.map((g) => {
@@ -297,7 +304,7 @@ export function Home() {
           </div>
         )}
       </Band>
-      {/* TODO(upcoming): needs a schedule and a game model; only the finished 2024-25 season is loaded. */}
+      {/* TODO(upcoming): needs a schedule and a game model; only finished seasons are loaded. */}
       <Reveal className="home-band upcoming">
         <span className="upcoming-icon" aria-hidden="true" />
         <div><h2>Upcoming games</h2><p>Coming in a future update: the next games on the schedule, with a predicted winner and score for each, built from the same team and player data.</p></div>

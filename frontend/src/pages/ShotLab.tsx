@@ -10,6 +10,7 @@ import { playsPosition, POSITIONS } from '../stats';
 import type { Defenders, Matchup, PlayerZoneRow } from '../types';
 import { useApi } from '../useApi';
 import { usePersisted } from '../usePersisted';
+import { teamVars } from '../teamColors';
 
 const MINIMUM: Record<string, number> = { rim: 120, 'lane-low': 60, 'lane-high': 40, top: 40, 'slot-L': 60, 'slot-R': 60, 'wing-L': 40, 'wing-R': 40, deep: 25 };
 const minimumFor = (key: string) => MINIMUM[key] ?? 20;
@@ -48,11 +49,12 @@ function Leaders() {
     <section className="panel">
       <div className="shot-chart">
         <div>
-          <ZoneCourt picker label="Pick a court zone" zones={filtered ?? league} league={league} hover={hover} selected={zone} onHover={setHover} onSelect={setZone} />
-          <p className="radar-note">Click a zone. {scope ? <>Numbers on the court are shots by <b>{scope}</b>; warm zones are better than the league average, cool ones worse.</> : 'Numbers on the court are the whole league.'} The zones come from shot coordinates and cover the whole half court.</p>
+          <ZoneCourt picker byValue={!scope} label="Pick a court zone" zones={filtered ?? league} league={league} hover={hover} selected={zone} onHover={setHover} onSelect={setZone} />
+          <p className="radar-note">Click a zone. {scope ? <>Numbers on the court are shots by <b>{scope}</b>; warm zones are better than the league average, cool ones worse.</> : 'Numbers on the court are the whole league. Warm zones are worth more points per shot than the average shot, cool ones less.'} The zones come from shot coordinates and cover the whole half court.</p>
         </div>
         <div>
-          <div className="panel-header"><div><h2>{zoneLabel(zone)}</h2><p>{opponent ? 'Every shot against this team counts; sort by Adjusted % to discount one-off makes.' : `At least ${minimum} attempts.`} League average {base ? pct(base.made, base.att) : '–'}, {(average * worth).toFixed(2)} points per shot</p></div></div>
+          <div className="panel-header"><div><span className="lab-kicker">{isThreeZone(zone) ? 'Three-point zone' : 'Two-point zone'}</span><h2>{zoneLabel(zone)}</h2><p>{opponent ? 'Every shot against this team counts; rank by Adjusted % to discount one-off makes.' : `Shooters with at least ${minimum} attempts from here.`}</p></div></div>
+          {base && <ul className="lab-chips" aria-label="This zone across the league"><li><b>{pct(base.made, base.att)}</b>league FG%</li><li><b>{(average * worth).toFixed(2)}</b>points per shot</li><li><b>{base.att.toLocaleString('en-US')}</b>shots taken</li><li><b>{ranked.length}</b>{ranked.length === 1 ? 'shooter' : 'shooters'} ranked</li></ul>}
           <div className="filter-bar lab-tools">
             <Dropdown label="Zone" value={zone} options={ZONES.map((z) => ({ value: z.key, label: z.label, group: z.group }))} onChange={setZone} />
             <TeamSelect value={opponent} onChange={setOpponent} by="abbr" all="Against everyone" label="Against" />
@@ -62,7 +64,18 @@ function Leaders() {
           {!data ? <Loading /> : (
             <div className="lab-table">
               <div className="lab-head"><span /><span>Player</span><span>Made</span><span>FG%</span><span title="Pulled toward the league average when there are few attempts">Adjusted</span><span title="Points beyond what an average shooter scores on the same shots">Pts added</span></div>
-              {paged.items.map(({ p, r, raw, adjusted, added }, i) => <div className="lab-line" key={p.player_id}><span className="rank-no">{paged.offset + i + 1}</span><PlayerCell player={p} /><span>{r.made}/{r.attempts}</span><span>{(raw * 100).toFixed(1)}%</span><b>{(adjusted * 100).toFixed(1)}%</b><span className={added > 0 ? 'zone-diff up' : 'zone-diff down'}>{signed(added)}</span></div>)}
+              {paged.items.map(({ p, r, raw, adjusted, added }, i) => {
+                const place = paged.offset + i;
+                // The bar runs to the best adjusted % on the list; the tick is the league average.
+                const top = ranked.length ? Math.max(...ranked.map((x) => x.adjusted)) : 1;
+                return (
+                  <div className={`lab-line team-row ${place < 3 ? `medal ${['gold', 'silver', 'bronze'][place]}` : ''}`} key={p.player_id} style={teamVars(p.club_team_id)}>
+                    <span className="rank-badge">{place + 1}</span><PlayerCell player={p} /><span>{r.made}/{r.attempts}</span><span>{(raw * 100).toFixed(1)}%</span>
+                    <b className="lab-adj">{(adjusted * 100).toFixed(1)}%<i className="lab-bar" aria-hidden="true"><em style={{ width: `${Math.min(100, (adjusted / top) * 100)}%` }} /><u style={{ left: `${Math.min(100, (average / top) * 100)}%` }} /></i></b>
+                    <span className={added > 0 ? 'zone-diff up' : 'zone-diff down'}>{signed(added)}</span>
+                  </div>
+                );
+              })}
               {!ranked.length && <p className="status">{opponent ? 'Nobody shot from here against this team.' : 'Nobody has enough attempts here.'}</p>}
             </div>
           )}
@@ -170,7 +183,7 @@ export function ShotLab() {
   if (error) return <LoadError message={error} />;
   return (
     <>
-      <PageHead title="Shot Lab" intro="Who shoots best from where, and against which defenders."><Segmented label="View" value={tab} options={[['leaders', 'Best by zone'], ['versus', 'Side by side'], ['defenders', 'Defenders']]} onChange={setTab} /></PageHead>
+      <PageHead season={false} title="Shot Lab" intro="Who shoots best from where, and against which defenders."><Segmented label="View" value={tab} options={[['leaders', 'Best by zone'], ['versus', 'Side by side'], ['defenders', 'Defenders']]} onChange={setTab} /></PageHead>
       {loading ? <Loading height="34rem" /> : tab === 'leaders' ? <Leaders /> : tab === 'versus' ? <Versus /> : <DefenderTab />}
     </>
   );

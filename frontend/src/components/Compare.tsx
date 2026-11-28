@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
+import { useSeasonView } from '../season';
 import { useApp } from '../AppContext';
-import { formatStat, MAX_COMPARE, SERIES, STAT_GROUPS, statByKey, STATS } from '../stats';
+import { formatStat, MAX_COMPARE, SERIES, STAT_GROUPS, statByKey, STATS, minGames } from '../stats';
 import type { HeadToHead as Duel, PlayerScore, PlayerZoneRow } from '../types';
 import { useApi } from '../useApi';
 import { usePersisted } from '../usePersisted';
@@ -12,6 +13,7 @@ import { CompareTrends, useLogs } from './CompareTrends';
 import type { Entry } from './CompareTrends';
 import { HeadToHead } from './HeadToHead';
 import { RadarChart } from './RadarChart';
+import { teamVars } from '../teamColors';
 
 const RADAR = ['points', 'ts', 'threes', 'assists', 'ast_to', 'rebounds', 'steals', 'blocks', 'dfg_diff', 'net_rating'];
 
@@ -19,7 +21,7 @@ const RADAR = ['points', 'ts', 'threes', 'assists', 'ast_to', 'rebounds', 'steal
 function usePercentiles() {
   const { players, totals } = useApp();
   return useMemo(() => {
-    const pool = players.filter((p) => (p.games_played ?? 0) >= 20 && (p.minutes ?? 0) >= 12);
+    const pool = players.filter((p) => (p.games_played ?? 0) >= minGames(20) && (p.minutes ?? 0) >= 12);
     const sorted = new Map(RADAR.map((key) => { const s = statByKey(key); return [key, pool.map((p) => s.get(p, totals[p.player_id])).filter((v): v is number => v != null).sort((a, b) => a - b)]; }));
     return (key: string, v: number | null) => {
       const values = sorted.get(key);
@@ -32,6 +34,7 @@ function usePercentiles() {
 
 export function Compare({ onBack }: { onBack: () => void }) {
   const { compareIds, setCompareIds, byId, totals, loading, error, open, browse } = useApp();
+  const season = useSeasonView();
   const [group, setGroup] = usePersisted<string>('cmp-group', 'All');
   const entries = useMemo<Entry[]>(() => compareIds.flatMap((id, i) => { const p = byId.get(id); return p ? [{ id, p, color: SERIES[i % SERIES.length] }] : []; }), [compareIds, byId]);
   const percentile = usePercentiles();
@@ -63,12 +66,12 @@ export function Compare({ onBack }: { onBack: () => void }) {
   };
   return (
     <>
-      <PageHead title="Compare players" intro="2024-25 season. The best value in each row is marked."><div className="panel-tools"><button type="button" className="submit-button" onClick={add}>{entries.length < MAX_COMPARE ? 'Add or change players' : 'Change players'}</button><button type="button" className="back-button" onClick={onBack}><BackIcon />Back</button></div></PageHead>
+      <PageHead title="Compare players" intro={`${season.long[0].toUpperCase()}${season.long.slice(1)}. The best value in each row is marked.`}><div className="panel-tools"><button type="button" className="submit-button" onClick={add}>{entries.length < MAX_COMPARE ? 'Add or change players' : 'Change players'}</button><button type="button" className="back-button" onClick={onBack}><BackIcon />Back</button></div></PageHead>
       <div className="cmp-cards" style={{ gridTemplateColumns: `repeat(${Math.max(2, entries.length)}, minmax(150px, 1fr))` }}>
         {entries.map((e, i) => {
           const score = scoreOf(e.id);
           return (
-            <article className="cmp-card" key={e.id} style={{ borderTopColor: e.color }}>
+            <article className="cmp-card" key={e.id} style={{ ...teamVars(e.p.club_team_id), borderTopColor: e.color }}>
               <button type="button" className="icon-button small" aria-label={`Remove ${e.p.full_name}`} onClick={() => setCompareIds(compareIds.filter((id) => id !== e.id))}><CloseIcon /></button>
               <span className="cmp-logo"><TeamLogo teamId={e.p.club_team_id} size={120} /></span>
               <Avatar key={e.p.nba_player_id} name={e.p.full_name} nbaPlayerId={e.p.nba_player_id} className="podium-photo" />

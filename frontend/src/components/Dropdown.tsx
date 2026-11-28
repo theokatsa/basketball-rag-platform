@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { useApp } from '../AppContext';
 import { STATS } from '../stats';
@@ -16,7 +16,11 @@ export function Dropdown({ label, value, options, onChange, search, wide, classN
   const [active, setActive] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
   const id = useId();
+  // The list always fits in the window: it opens upward when there is more room above, and its height shrinks
+  // to the room it has. A dropdown in a panel that stays put while the page scrolls could otherwise never be seen whole.
+  const [fit, setFit] = useState({ up: false, max: 340 });
   const current = options.find((o) => o.value === value);
   const shown = useMemo(() => { const term = plain(query.trim()); return term ? options.filter((o) => plain(`${o.label} ${o.note ?? ''}`).includes(term)) : options; }, [options, query]);
 
@@ -25,6 +29,22 @@ export function Dropdown({ label, value, options, onChange, search, wide, classN
     const close = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const button = root.current?.querySelector('.dd-button')?.getBoundingClientRect();
+      if (!button || !pop.current || !list.current) return;
+      const chrome = pop.current.offsetHeight - list.current.offsetHeight;  // the search field and the padding
+      const below = window.innerHeight - button.bottom - 12, above = button.top - 76;  // under the 64px top bar
+      const up = below < chrome + 220 && above > below;
+      const max = Math.round(Math.max(120, Math.min(340, (up ? above : below) - chrome - 6)));
+      setFit((was) => (was.up === up && was.max === max ? was : { up, max }));
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
   }, [open]);
   useEffect(() => { if (open) list.current?.querySelector('.active')?.scrollIntoView({ block: 'nearest' }); }, [open, active]);
 
@@ -45,9 +65,9 @@ export function Dropdown({ label, value, options, onChange, search, wide, classN
         {current?.icon}<span>{current?.label ?? label}</span><i className="caret" aria-hidden="true" />
       </button>
       {open && (
-        <div className={`dd-pop ${wide ? 'wide' : ''}`}>
+        <div ref={pop} className={`dd-pop ${wide ? 'wide' : ''} ${fit.up ? 'up' : ''}`}>
           {search && <div className="search-field"><SearchIcon /><input autoFocus className="control-input" aria-label={search} placeholder={search} value={query} onChange={(e) => { setQuery(e.target.value); setActive(0); }} /></div>}
-          <ul role="listbox" aria-label={label} ref={list} tabIndex={-1}>
+          <ul role="listbox" aria-label={label} ref={list} tabIndex={-1} style={{ maxHeight: fit.max }}>
             {shown.map((o, i) => {
               const heading = o.group && o.group !== shown[i - 1]?.group ? <li key={`g${o.group}`} role="presentation" className="dd-group">{o.group}</li> : null;
               return [heading, (

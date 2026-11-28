@@ -5,12 +5,13 @@
     python scripts/ingest_season.py --season 2025-26 box advanced           only these steps
     python scripts/ingest_season.py --season 2025-26 --postseason           the play-in and the playoffs, into postseason_<table>
 
-Steps, in this order: (schema) stats shots box logs periods advanced matchups pairs ("teams": team results only; "logs": the older games and
-player_game_logs tables, rebuilt from the box scores).
+Steps, in this order: (schema) stats rookies shots box logs periods advanced matchups pairs ("teams": team results only; "logs": the older games and
+player_game_logs tables, rebuilt from the box scores; "rookies": the NBA's rookie list for the season).
 Every step fetches the whole season and swaps that season's rows in one transaction (the database), or
 rewrites one file (local), so a step can be repeated after a failure and readers never see half a season.
 Players must already be in the players table (it holds every NBA player; scripts/ingest_players.py adds
-new ones). The app reads ACTIVE_SEASON only, so loading a season changes nothing on the site by itself.
+new ones). The site offers the seasons in SEASONS (app/core/scope.py); a loaded season appears once it is listed there,
+and needs scripts/build_rag_index.py --season <season> for its documents and vectors.
 """
 
 from __future__ import annotations
@@ -32,8 +33,8 @@ from db_utils import engine  # noqa: E402
 
 TIMEOUT = 90
 MIN_MATCHUP_POSSESSIONS = 5
-STEPS = ["schema", "stats", "shots", "box", "teams", "logs", "periods", "advanced", "matchups", "pairs"]
-DEFAULT = ["stats", "shots", "box", "logs", "periods", "advanced", "matchups", "pairs"]  # "teams" is part of "box"; alone, it loads only team results
+STEPS = ["schema", "stats", "rookies", "shots", "box", "teams", "logs", "periods", "advanced", "matchups", "pairs"]
+DEFAULT = ["stats", "rookies", "shots", "box", "logs", "periods", "advanced", "matchups", "pairs"]  # "teams" is part of "box"; alone, it loads only team results
 
 
 def clean(value):
@@ -184,6 +185,21 @@ def ingest_stats(season: str, sink):
         (ids[r["PLAYER_ID"]], season, teams.get(whole(r["TEAM_ID"])), whole(r["GP"]), *(number(r[k]) for k in ("MIN", "PTS", "REB", "AST", "STL", "BLK", "TOV")), *(clean(r[k]) for k in ("FG_PCT", "FG3_PCT", "FT_PCT")))
         for r in records if r["PLAYER_ID"] in ids
     ])
+
+
+def ingest_rookies(season: str, sink):
+    """The season's rookies as the NBA counts them (the same list as NBA.com's rookie leaders). Rookie status
+    belongs to the season, so the play-in and playoffs add nothing: their run skips this step."""
+    from nba_api.stats.endpoints import leaguedashplayerstats
+
+    if sink.kind != REGULAR:
+        print(f"rookies: a season holds one rookie class, skipped for {sink.kind}", flush=True)
+        return
+    ids = player_ids()
+    frame = fetch(lambda: leaguedashplayerstats.LeagueDashPlayerStats(season=season, player_experience_nullable="Rookie", timeout=TIMEOUT), "rookies")
+    records = frame.to_dict("records")
+    missing(records, "PLAYER_ID", ids, "PLAYER_NAME")
+    sink.replace("player_rookie_seasons", ["player_id", "season"], [(ids[r["PLAYER_ID"]], season) for r in records if r["PLAYER_ID"] in ids])
 
 
 def ingest_shots(season: str, sink):
@@ -424,7 +440,7 @@ def ingest_logs(season: str, sink):
     print(f"games: {len(games)} rows, player_game_logs: {len(rows)} rows for {season}", flush=True)
 
 
-RUN = {"schema": create_schema, "logs": ingest_logs,"stats": ingest_stats, "shots": ingest_shots, "box": ingest_box, "teams": ingest_team_box, "periods": ingest_periods, "advanced": ingest_advanced, "matchups": ingest_matchups, "pairs": ingest_pairs}
+RUN = {"schema": create_schema, "logs": ingest_logs, "stats": ingest_stats, "rookies": ingest_rookies, "shots": ingest_shots, "box": ingest_box, "teams": ingest_team_box, "periods": ingest_periods, "advanced": ingest_advanced, "matchups": ingest_matchups, "pairs": ingest_pairs}
 
 
 def main():

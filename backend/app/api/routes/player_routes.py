@@ -105,6 +105,7 @@ def read_similar_players(
     limit: int = Query(5, ge=1, le=50),
     kind: Literal["overall", "style", "production"] = "overall",
     variant: Literal["any", "younger", "better"] = "any",
+    span: Literal["seasons", "season"] = "seasons",
     db: Session = Depends(get_db),
 ):
     player = get_player_by_id(db, player_id)
@@ -112,4 +113,4 @@ def read_similar_players(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Player not found"
         )
-    return get_similar_players(db, player_id, season, limit, kind, variant)
+    return get_similar_players(db, player_id, season, limit, kind, variant, span)

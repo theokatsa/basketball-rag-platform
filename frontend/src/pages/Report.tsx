@@ -1,4 +1,7 @@
 import { useMemo } from 'react';
+import { SeasonPicker } from '../components/SeasonPicker';
+import { useSeasonView } from '../season';
+import { playedIn, scopeRow } from '../components/SeasonHistory';
 import type { CSSProperties, ReactNode } from 'react';
 import { useApp } from '../AppContext';
 import { Avatar } from '../components/Avatar';
@@ -9,7 +12,7 @@ import { useTeamList } from '../components/Dropdown';
 import { BackIcon } from '../components/Icons';
 import { logStat } from '../components/logStats';
 import { RadarChart } from '../components/RadarChart';
-import { formatStat, qualifies, statByKey } from '../stats';
+import { formatStat, qualifies, statByKey, minGames } from '../stats';
 import type { StatDef } from '../stats';
 import { teamVars } from '../teamColors';
 import type { Fit, GameLog, Matchup, PlayerProfile, PlayerScore, PlayerZoneRow, SeasonStat, SimilarPlayerResult } from '../types';
@@ -35,6 +38,7 @@ function Part({ title, note, children, wide }: { title: string; note?: string; c
 
 export function Report({ id }: { id: number }) {
   const { byId, players, totals, loading, error, open, openGame } = useApp();
+  const view = useSeasonView();
   const teams = useTeamList();
   const stats = useApi<SeasonStat[]>(`/players/${id}/season-stats`);
   const profile = useApi<PlayerProfile>(`/players/${id}/profile`);
@@ -51,7 +55,7 @@ export function Report({ id }: { id: number }) {
   const ranked = useMemo(() => {
     if (!player) return [];
     const t = totals[id];
-    const pool = players.filter((p) => (p.games_played ?? 0) >= 20 && (p.minutes ?? 0) >= 12 && (!main || (p.position ?? '').split('-')[0] === main));
+    const pool = players.filter((p) => (p.games_played ?? 0) >= minGames(20) && (p.minutes ?? 0) >= 12 && (!main || (p.position ?? '').split('-')[0] === main));
     return GROUPS.map(([title, keys]) => [title, keys.flatMap((key): Ranked[] => {
       const s = statByKey(key), v = s.get(player, t);
       if (v == null || !qualifies(s, t)) return [];
@@ -63,8 +67,8 @@ export function Report({ id }: { id: number }) {
   const failed = error ?? stats.error ?? logs.error ?? shots.error;
   if (failed) return <LoadError message={failed} />;
   if (loading || !stats.data || !logs.data || !zones || (!profile.data && !profile.error) || (!similar.data && !similar.error) || (!fit.data && !fit.error)) return <Loading height="40rem" />;
-  const season = stats.data[0];
-  if (!player || !season) return <LoadError message="There are no statistics for this player." />;
+  const season = scopeRow(stats.data, view);
+  if (!player || !season) return <LoadError message={player ? `${player.full_name} did not play in the ${view.long}.` : 'There are no statistics for this player.'} />;
 
   const t = totals[id];
   const games = logs.data;
@@ -121,7 +125,7 @@ export function Report({ id }: { id: number }) {
   const tone = (share: number) => (share >= 0.8 ? 'elite' : share >= 0.5 ? 'good' : share >= 0.25 ? 'mid' : 'low');
   return (
     <>
-      <div className="detail-topbar report-actions"><button type="button" className="back-button" onClick={() => open(id)}><BackIcon />Back to profile</button><button type="button" className="submit-button" onClick={() => window.print()}>Print or save as PDF</button></div>
+      <div className="detail-topbar report-actions"><div className="detail-topbar-left"><button type="button" className="back-button" onClick={() => open(id)}><BackIcon />Back to profile</button><SeasonPicker played={stats.data ? playedIn(stats.data) : undefined} /></div><button type="button" className="submit-button" onClick={() => window.print()}>Print or save as PDF</button></div>
       <article className="report" style={teamVars(player.club_team_id)}>
         <header className="report-head">
           <span className="report-ghost"><TeamLogo teamId={player.club_team_id} size={380} /></span>

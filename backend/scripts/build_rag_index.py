@@ -1,7 +1,9 @@
 """Build or refresh the vector store. Safe to run again: only changed documents are embedded.
 
-    python scripts/build_rag_index.py                 latest season
+    python scripts/build_rag_index.py                 the current season (CURRENT_SEASON)
     python scripts/build_rag_index.py --season 2024-25
+
+Documents, style vectors and statistical vectors are made from that season's regular season.
 """
 
 import argparse
@@ -16,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from psycopg2.extras import execute_values  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
+from app.core.scope import CURRENT_SEASON, use_scope  # noqa: E402
 from app.db import SessionLocal, engine  # noqa: E402
 from app.services.corpus import build_corpus  # noqa: E402
 from app.services.query_embedding_service import MODEL_NAME, embed_documents, to_literal  # noqa: E402
@@ -84,5 +87,7 @@ def build(season: str | None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Build the RAG vector store")
-    parser.add_argument("--season", default=None)
-    build(parser.parse_args().season)
+    parser.add_argument("--season", default=CURRENT_SEASON)
+    chosen = parser.parse_args().season
+    with use_scope(chosen):  # every in-memory table and cached value is this season's
+        build(chosen)

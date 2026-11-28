@@ -1,7 +1,8 @@
 # Vector store and RAG pipeline
 
 How the system turns statistics into searchable evidence, answers questions from it, and how
-well that works. Results are for the 2024-25 regular season, the only one in the database.
+well that works. Every result is for the 2024-25 regular season: the evaluations pin it, although the
+site now holds three seasons with their playoffs (part 22).
 
 ## 1. The idea
 
@@ -577,4 +578,156 @@ enough to detect a clear preference.
 2. Measure the writer with `run_generation.py`, and have a person score the sample.
 3. Run a short study (`ASK_LOG_SOURCE=study`): questions, verdicts and blind judgments from other people.
 4. Compare a larger or multilingual embedding model for paraphrases.
-5. Add seasons.
+5. ~~Compare seasons in one answer ("did he improve?")~~: done, part 23. Next: predict next season from them.
+
+## 22. Seasons and playoffs
+
+Since 2026-11-27 the database holds 2023-24, 2024-25 and 2025-26, each with its regular season, play-in
+and playoffs. Play-in and playoff games are in `postseason_<table>` with a `season_type`, never mixed with
+the regular season; play-in games do not count toward the playoffs, as on NBA.com. Documents and vectors
+(parts 2 and 9) exist for each regular season; the projection of part 9 was learned on 2024-25 and is
+applied to the other seasons unchanged.
+
+**Scope.** Every request names a season and a kind of games (`?season=2024-25&type=playoffs`;
+the site opens on the 2025-26 regular season). `app/core/scope.py` turns it into the tables and the
+condition every query uses, and the in-memory tables and the cache keep one copy per scope. Scores,
+fit and lineups always use the regular season of the chosen year (playoff samples are too small);
+matchups follow the playoffs too. The All-Star break is read from each schedule (the longest gap in
+February), not written into the code.
+
+**The chat.** The reader also names the season and the kind of games (`season`, `season_type` in the
+StatQuery): "last season", "the 2024 playoffs", "in the play-in". Since 2026-11-28 a question that names none
+is about the current season, and questions across seasons are answered (part 23). Careers before 2023-24 and
+other seasons are still declined.
+
+**The evaluations are unchanged.** The frozen test sets were labelled when the database held one season,
+so "playoffs" and "last season" are labelled *decline* there. Every evaluation script pins the 2024-25
+regular season (`pin_season`), and then the reader gets the schema, the prompt, the ten examples and the
+cache key of before, byte for byte ("reader-1"); the extra fields and prompt ("reader-2") exist only on the
+live site. Checked: the schema is identical to the committed one, and the fact evaluation on the dev split
+gives the same 40 answers, word for word, before and after the change.
+
+## 23. Training on three seasons
+
+Since 2026-11-28 the learned parts use all three seasons, and the chat answers questions across them.
+
+### Similarity, learned again
+
+Part 9 learned the measure from 2024-25 alone. `training/train_similarity_seasons.py` learns it from every
+season: 536 players, 1,137 player-seasons (at least 30 games), 577 pairs of a season and the next. Each
+season is measured against its own league (its own mean and spread), so a league that shoots more threes
+every year does not make players of one season look alike.
+
+Three seasons allow a test one season cannot give: **next season**. A player's whole season is compared
+with everyone's next season; the right answer is his own. Tests are on players the method never saw (5
+folds, split by player, so no season of a test player is trained on).
+
+| Method | Odd/even games | First/second half | Next season first | Next season in top 5 | Same position |
+|---|---|---|---|---|---|
+| 12 averages (before part 9) | 0.400 | 0.257 | 0.291 | 0.539 | 0.596 |
+| 42 features, no learning | 0.838 | 0.686 | 0.743 | 0.894 | 0.632 |
+| learned on 2024-25 only, 24 dimensions (part 9) | 0.954 | 0.699 | 0.655 | 0.844 | 0.645 |
+| learned on all seasons, 24 dimensions | 0.954 | 0.711 | 0.659 | 0.850 | 0.647 |
+| learned on all seasons and next-season pairs, 24 dimensions | 0.935 | 0.791 | 0.805 | 0.934 | 0.655 |
+| learned on all seasons and next-season pairs, 32 dimensions (used) | 0.934 | 0.798 | 0.821 | 0.935 | 0.659 |
+| the same, style only, 24 dimensions (used) | 0.884 | 0.760 | 0.800 | 0.939 | 0.657 |
+
+What this says:
+
+1. **More seasons of the same kind of training add little** (0.655 to 0.659 on next season). Three times
+   the data does not help when the lesson is the same: odd and even games of one season.
+2. **Teaching it what stays the same from one year to the next helps a lot** (0.655 to 0.805). The two
+   halves of a pair are now also a player's season and his next one, so the measure learns which numbers are
+   a player's own and which change with role, team and age. The first/second-half test, which it was not
+   trained on, rises too (0.699 to 0.791).
+3. It is slightly worse at telling a player's odd games from his even games (0.954 to 0.935): numbers that
+   are stable inside one season but not across seasons now count less. That is the right trade for a
+   measure that compares players over several seasons.
+4. The plain 42 features already find the next season 74% of the time; part 9's learning was *worse* than
+   no learning on this test (0.655), because it had learned to trust numbers that only hold within one year.
+
+The size (32) and the method were chosen on these cross-validated numbers, so they are slightly optimistic.
+The part-9 model is kept as `models/similarity_2024-25.npz`, and `training/train_similarity.py` still
+reproduces part 9. The archetypes were learned again over all player-seasons (8 groups, silhouette 0.127,
+lower than 0.17 before: more seasons, more players between roles); their short names are in ROLE_NAMES.
+
+**How much should an earlier season count?** A player is now described by all his seasons up to the one
+shown, the latest counting most. The weight is measured, not chosen: 2024-25 with 2023-24 mixed in at
+weight d, which mix finds the player's own 2025-26 season? (224 players with all three seasons.)
+
+| Weight d of the season before | Own 2025-26 first | MRR |
+|---|---|---|
+| 0 (latest season only) | 0.833 | 0.887 |
+| 0.25 (used, with minutes) | 0.842 | 0.893 |
+| 0.5 | 0.826 | 0.881 |
+| 1 (all seasons equal) | 0.790 | 0.855 |
+| 2023-24 alone | 0.600 | 0.705 |
+
+An older season helps a little at a quarter of the weight and hurts at equal weight; a season two years
+old alone is a poor description. Weights are d to the power of how many seasons back, times
+minutes / (minutes + 1000), so a short season counts less: a player with full seasons is about 76% 2025-26,
+19% 2024-25 and 5% 2023-24. The page says which seasons were mixed and how much each counts. The gain over
+the latest season alone is small (0.887 to 0.893); the larger effect of the mix is that a player who missed
+most of the season is still described by his earlier seasons.
+
+The site uses the mix for similar players, "younger" and "better" versions and suggestions ("All
+seasons", the default; "This season" gives the old one-season search). The blind test of part 20 stays
+within one season, so both of its lists are compared on the same footing.
+
+### Head to head and history
+
+`app/services/history_service.py` reads the box scores and matchups of every season, regular season,
+play-in and playoffs apart: the teams of each player in date order (a trade splits a season), teammates
+(played in the same game for the same team), every game two players played against each other, and the
+matchup tracking between them. The compare page's head to head has "All seasons": wins and averages in
+every meeting, season by season, the seasons they were teammates, and the guarding numbers added up (each
+scorer's usual rate is his own in each season, weighted by possessions).
+
+### The chat across seasons
+
+A question that names no season is about the **current season** (2025-26), whichever season the page shows,
+and the answer adds one line on the earlier ones: "Nikola Jokić 12.9 rebounds per game ... Earlier
+seasons: 2024-25 Domantas Sabonis 13.9; 2023-24 Domantas Sabonis 13.7."
+
+The StatQuery has three more fields on the live site (`span`, `seasons`, `roster`), read by the language
+model with six more examples ("reader-3"):
+
+| Question | Read as |
+|---|---|
+| "How has Anthony Edwards' scoring changed over the last three seasons?" | span each: the same calculation in every season, side by side |
+| "Who has the most triple-doubles over the last three seasons?" | span all: the seasons added up; averages need 58 games a season |
+| "Most improved three-point shooter from last season" | span change: only players who qualify in both seasons |
+| "Have Kevin Durant and Devin Booker played together?" | topic roster: teammates, when, where, and their net rating together |
+| "Which of LeBron James' former teammates play for the Mavericks now?" | roster former_teammates, now on the Mavericks |
+| "Which players were traded during the 2025-26 season?" | roster changed_teams |
+
+`app/services/season_span.py` runs every season with the one-season executor inside that season's scope,
+so the numbers are the ones the season pages show. Season-only statistics (ratings, usage, scores) are not
+added up across seasons, because they are published one season at a time; the answer says to ask for each
+season. Without the language model, the word reader understands "last season", "2023-24", "the 2024
+playoffs" and roster questions, and declines other questions across seasons with that reason.
+
+**The evaluations are still unchanged.** A pinned evaluation (one season) sees none of this: the schema,
+the prompt and the ten examples are byte for byte those of reader-1 (checked against the committed
+version: the hash of the messages is the same, b63b95ac2d263a8f). Unit tests in `tests/test_seasons.py`.
+
+**Checked by hand, not evaluated.** 16 questions of my own covering every new kind were run through the
+language-model reader. The first run showed one real error: the model had to name a season, so "Have Kevin
+Durant and Devin Booker played together?" was read for 2025-26 only and answered "no" (they were
+teammates in 2023-24 and 2024-25). The season can now be left empty, meaning "none named"; after that all
+16 were read and answered correctly. These questions shaped the prompt, so they are development data; an
+independent test of questions across seasons is still to be collected.
+
+### Limits
+
+- Totals "while on a team" across seasons count the seasons a player ended on that team.
+- Roster answers know only these three seasons: "former teammates" means since 2023-24.
+- The similarity weights were fitted on one triple of seasons (2023-24, 2024-25, 2025-26).
+
+### Commands (backend/)
+
+```text
+python training/train_similarity_seasons.py   learn the measure on every season; writes models/similarity.npz
+python scripts/build_style_vectors.py         store every season's vectors again (resizes the columns if needed)
+python -m unittest discover -s tests -t .
+```

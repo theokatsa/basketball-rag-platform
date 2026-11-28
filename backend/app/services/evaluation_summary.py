@@ -48,7 +48,15 @@ def summary() -> dict:
             if data := _read(name):
                 out["outside"].append({"label": label, "file": name, **_outside(data)})
                 break
-    if similar := _read("similarity"):
+    if seasons := _read("similarity_seasons"):  # learned on every season, with the next-season test (part 23)
+        methods = seasons["methods"]
+        for key, label in (("12 statistics, Euclidean (part 9, before)", "Twelve averages"), ("42 features, Euclidean", "42 features, not learned"),
+                           ("learned on 2024-25 only, 24 dimensions (part 9)", "Learned on 2024-25 (before)"), (seasons["chosen"], "Learned on all seasons (used)")):
+            if key in methods:
+                m = methods[key]
+                out["similarity"].append({"method": label, "own_half_first": round(m["odd/even"]["top1"], 3), "later_half_first": round(m["first/second"]["top1"], 3),
+                                          "next_season_first": round(m["next season"]["top1"], 3)})
+    elif similar := _read("similarity"):
         for key, label in SIMILARITY:
             if key in similar.get("odd/even", {}):
                 out["similarity"].append({"method": label, "own_half_first": round(similar["odd/even"][key]["top1"], 3),

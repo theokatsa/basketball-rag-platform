@@ -48,7 +48,7 @@ create table if not exists player_style_vectors (
     season text not null,
     qualified boolean not null,
     features jsonb not null,
-    overall vector(24) not null,
+    overall vector(32) not null,  -- the size of the learned projection (models/similarity.npz)
     style vector(24) not null,
     archetype text,
     updated_at timestamptz not null default now(),

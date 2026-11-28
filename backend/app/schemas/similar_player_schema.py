@@ -19,6 +19,9 @@ class SimilarPlayerResponse(BaseModel):
     areas: list[dict] = []
     alike: list[dict] = []
     apart: list[dict] = []
+    span: str = "season"  # "seasons": every season up to this one, the latest counting most
+    seasons: list[dict] = []  # the other player's seasons and their weights, newest first
+    own_seasons: list[dict] = []  # the same for the player asked about
 
 
 class SimilarPlayerSearchRequest(BaseModel):
@@ -32,6 +35,7 @@ class SimilarPlayerSearchRequest(BaseModel):
     is_active: bool | None = None
     team_id: int | None = None  # NBA team id
     kind: Literal["overall", "style", "production"] = "overall"
+    span: Literal["seasons", "season"] = "seasons"
 
     @model_validator(mode="after")
     def validate_reference_player(self):

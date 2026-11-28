@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { setScope, useSeasonView } from '../season';
 import { useApp } from '../AppContext';
 import { Avatar } from '../components/Avatar';
 import { LoadError, Loading, PageHead, PlayerCell, Segmented, TeamLogo } from '../components/Common';
@@ -8,6 +9,7 @@ import { playsPosition, POSITIONS } from '../stats';
 import type { FormRow, FormStat } from '../types';
 import { useApi } from '../useApi';
 import { usePersisted } from '../usePersisted';
+import { teamVars } from '../teamColors';
 
 type Def = { key: string; label: string; short: string; suffix?: string; lower?: boolean; signed?: boolean };
 const DEFS: Def[] = [
@@ -36,6 +38,7 @@ function Spark({ stat, d, big = false }: { stat: FormStat; d: Def; big?: boolean
 
 export function Form() {
   const { byId, loading, error, open } = useApp();
+  const season = useSeasonView();
   const [recent, setRecent] = usePersisted('form-window', '10');
   const { data, error: formError } = useApi<FormRow[]>(`/form?games=${recent}`);
   const [key, setKey] = usePersisted('form-key', 'game_score');
@@ -67,15 +70,22 @@ export function Form() {
     <section className={`panel form-panel ${warm ? 'hot' : 'cold'}`}>
       <div className="panel-header"><h2>{warm ? 'Heating up' : 'Cooling off'}</h2><span className="count-label">{(warm ? hot : cold).length} players</span></div>
       <ol className="form-cards">
-        {paged.items.map(({ f, p, s, change }) => (
-          <li key={f.player_id}>
+        {paged.items.map(({ f, p, s, change }, i) => (
+          <li key={f.player_id} className="form-card" style={teamVars(p.club_team_id)}>
             <div className="form-main">
+              <span className="rank-badge">{paged.offset + i + 1}</span>
               <PlayerCell player={p} />
               <Spark stat={s} d={d} />
               <span className="form-now"><b>{text(d, s.now)}</b><small>was {text(d, s.before)}</small></span>
               <span className="form-delta"><b>{text(d, change, true)}</b><span className="heat-dots" role="img" aria-label={WORDS[level(s.surprise)]} title={WORDS[level(s.surprise)]}>{[0, 1, 2].map((n) => <i key={n} className={n < level(s.surprise) ? 'on' : ''} />)}</span></span>
             </div>
-            <dl className="form-line">{LINE.filter((k) => k !== key).slice(0, 5).map((k) => { const x = f.stats[k], dd = def(k); return x && <div key={k}><dt>{dd.short}</dt><dd>{text(dd, x.now)}<small className={x.now - x.before > 0 ? 'up' : 'down'}>{text(dd, x.now - x.before, true).replace('%', '')}</small></dd></div>; })}</dl>
+            {/* The other numbers over the same games: a chip each, warm when better than before, cool when worse. */}
+            <dl className="form-line">{LINE.filter((k) => k !== key).slice(0, 5).map((k) => {
+              const x = f.stats[k], dd = def(k);
+              if (!x) return null;
+              const diff = x.now - x.before, better = diff === 0 ? null : (diff > 0) !== Boolean(dd.lower);
+              return <div key={k} className={better == null ? 'same' : better ? 'better' : 'worse'}><dt>{dd.short}</dt><dd>{text(dd, x.now)}<small>{diff > 0 ? '▲' : diff < 0 ? '▼' : ''}{text(dd, Math.abs(diff), false).replace('%', '')}</small></dd></div>;
+            })}</dl>
           </li>
         ))}
         {!paged.items.length && <li className="status">Nobody matches.</li>}
@@ -85,22 +95,24 @@ export function Form() {
   );
   return (
     <>
-      <PageHead title="Hot and cold" intro="Each player's last games of 2024-25 against the rest of the same season." />
-      <div className="filter-bar">
+      <PageHead season={false} title="Hot and cold" intro={`Each player's last games of the ${season.long} against the earlier ones.`} />
+      {season.regular && <div className="filter-bar">
         <Dropdown label="Statistic" value={key} options={DEFS.map((x) => ({ value: x.key, label: x.label, note: x.short }))} onChange={setKey} />
         <TeamSelect value={club} onChange={setClub} />
         <Segmented label="Position" value={position} options={[['', 'All'], ...POSITIONS.map((p) => [p, `${p}s`] as [string, string])]} onChange={setPosition} />
         <Segmented label="Recent games" value={recent} options={[['5', 'Last 5'], ['10', 'Last 10'], ['15', 'Last 15'], ['20', 'Last 20']]} onChange={setRecent} />
         <Segmented label="Rank by" value={rank} options={[['surprise', 'Most unusual'], ['change', 'Biggest change']]} onChange={setRank} />
         <label className="inline-range">At least {minutes} min a game<input type="range" min={5} max={36} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} /></label>
-      </div>
-      {!data || loading ? <Loading height="34rem" /> : (
+      </div>}
+      {!season.regular ? (
+        <section className="panel"><p className="status">Hot and cold compares a player's last games with a long run of earlier ones, so it needs a regular season; the {season.long} {season.kind === 'playoffs' ? 'are' : 'is'} too short. <button type="button" className="link-button" onClick={() => setScope({ season: season.season, kind: 'regular' }, season.list?.current)}>Show the {season.season} regular season</button></p></section>
+      ) : !data || loading ? <Loading height="34rem" /> : (
         <>
           <div className="form-heroes">{hero(hot[0], true)}{hero(cold[0], false)}</div>
           <div className="form-key" aria-label="How to read the lists">
             <span><i className="key-bars" aria-hidden="true"><em /><em /><em /></i>One bar per game, oldest first</span>
             <span><i className="key-line" aria-hidden="true" />The earlier average</span>
-            <span><span className="heat-dots" aria-hidden="true"><i className="on" /><i className="on" /><i /></span>How unusual the change is for that player, against his normal game-to-game swings</span>
+            <span><span className="heat-dots" aria-hidden="true"><i className="on" /><i className="on" /><i /></span>How unusual the change is for that player, against their normal game-to-game swings</span>
           </div>
           <div className="two-col">{list(true, hotPage)}{list(false, coldPage)}</div>
         </>

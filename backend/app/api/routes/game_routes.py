@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.services import recommend_service, team_style
+from app.services import history_service, recommend_service, team_style
 from app.services import form_service, game_service, insight_service, shot_service
 
 router = APIRouter()
@@ -20,6 +20,18 @@ def read_game(game_id: str, db: Session = Depends(get_db)):
     if game is None:
         raise HTTPException(404, "Game not found")
     return game
+
+
+@router.get("/teams/{team_id}/seasons")
+def read_team_seasons(team_id: int, db: Session = Depends(get_db)):
+    """Every season of a team: regular season, play-in and playoffs, with the round reached."""
+    return game_service.team_seasons(db, team_id)
+
+
+@router.get("/playoffs/bracket")
+def read_playoff_bracket(db: Session = Depends(get_db)):
+    """The playoff bracket of the chosen season; {"missing": true} when its playoffs are not loaded."""
+    return game_service.playoff_bracket(db) or {"missing": True}
 
 
 @router.get("/team-summaries")
@@ -58,6 +70,12 @@ def read_fit(player_id: int, db: Session = Depends(get_db)):
 @router.get("/insights/players/{player_id}/defenders")
 def read_defenders(player_id: int, db: Session = Depends(get_db)):
     return insight_service.defenders(db, player_id)
+
+
+@router.get("/insights/head-to-head/history")
+def read_head_to_head_history(ids: str = Query(pattern=r"^\d+(,\d+){1,5}$"), db: Session = Depends(get_db)):
+    """Every season held: meetings, games as teammates and matchup tracking (not limited to the season shown)."""
+    return history_service.head_to_head(db, [int(i) for i in ids.split(",")])
 
 
 @router.get("/insights/head-to-head")

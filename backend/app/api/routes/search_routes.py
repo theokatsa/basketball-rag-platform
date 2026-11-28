@@ -32,6 +32,7 @@ def search_similar_players_route(
             is_active=payload.is_active,
             team_id=payload.team_id,
             kind=payload.kind,
+            span=payload.span,
         )
     except SQLAlchemyError as exc:
         raise HTTPException(

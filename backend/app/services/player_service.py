@@ -2,13 +2,14 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.models.player import Player
-from app.core.config import ACTIVE_SEASON, ACTIVE_SEASON_SQL
+from app.core.scope import scope
 
 
 def get_players_directory(db: Session, season: str | None = None):
-    season = season or ACTIVE_SEASON  # not the latest loaded: the season the site is about
+    s = scope()
+    season = season or s.season
     sql = text(
-        """
+        f"""
          select p.id as player_id,
              p.nba_player_id,
                p.full_name,
@@ -29,7 +30,8 @@ def get_players_directory(db: Session, season: str | None = None):
                s.three_point_pct * 100 as three_point_pct,
                s.free_throw_pct * 100 as free_throw_pct,
                prof.position,
-               prof.age
+               prof.age,
+               exists (select 1 from player_rookie_seasons r where r.player_id = p.id and r.season = s.season) as is_rookie
         from players p
         left join lateral (
              select ps.player_id,
@@ -46,9 +48,9 @@ def get_players_directory(db: Session, season: str | None = None):
                  ps.field_goal_pct,
                  ps.three_point_pct,
                  ps.free_throw_pct
-            from player_season_stats ps
+            from {s.table("player_season_stats")} ps
             where ps.player_id = p.id
-              and (:season is null or ps.season = :season)
+              and ps.season = :season{"" if s.regular else " and " + s.where("ps").split(" and ", 1)[1]}
             order by ps.season desc
             limit 1
         ) s on true
@@ -68,37 +70,47 @@ def get_player_by_id(db: Session, player_id: int):
 def get_player_season_stats(db: Session, player_id: int):
     sql = text(
         f"""
-        with ranked_stats as (
+        with lines as (
+            select ps.player_id, ps.season, ps.team_id, ps.games_played, ps.minutes, ps.points, ps.rebounds, ps.assists, ps.steals, ps.blocks,
+                   ps.turnovers, ps.field_goal_pct, ps.three_point_pct, ps.free_throw_pct, 'regular' as kind
+            from player_season_stats ps
+            union all
+            select ps.player_id, ps.season, ps.team_id, ps.games_played, ps.minutes, ps.points, ps.rebounds, ps.assists, ps.steals, ps.blocks,
+                   ps.turnovers, ps.field_goal_pct, ps.three_point_pct, ps.free_throw_pct,
+                   case ps.season_type when 'PlayIn' then 'playin' else 'playoffs' end as kind
+            from postseason_player_season_stats ps
+        ), ranked_stats as (
             select ps.*,
                    profile.position,
-                   percent_rank() over (partition by ps.season order by ps.points desc) as points_percentile,
-                   percent_rank() over (partition by ps.season order by ps.rebounds desc) as rebounds_percentile,
-                   percent_rank() over (partition by ps.season order by ps.assists desc) as assists_percentile,
-                   percent_rank() over (partition by ps.season order by ps.steals desc) as steals_percentile,
-                   percent_rank() over (partition by ps.season order by ps.blocks desc) as blocks_percentile,
-                   percent_rank() over (partition by ps.season order by ps.field_goal_pct desc) as field_goal_percentile,
-                   percent_rank() over (partition by ps.season, profile.position order by ps.points desc) as position_points_percentile,
-                   percent_rank() over (partition by ps.season, profile.position order by ps.rebounds desc) as position_rebounds_percentile,
-                   percent_rank() over (partition by ps.season, profile.position order by ps.assists desc) as position_assists_percentile,
-                   percent_rank() over (partition by ps.season, profile.position order by ps.steals desc) as position_steals_percentile,
-                   percent_rank() over (partition by ps.season, profile.position order by ps.blocks desc) as position_blocks_percentile,
-                   percent_rank() over (partition by ps.season, profile.position order by ps.field_goal_pct desc) as position_field_goal_percentile,
-                   rank() over (partition by ps.season order by ps.points desc) as points_rank,
-                   rank() over (partition by ps.season order by ps.rebounds desc) as rebounds_rank,
-                   rank() over (partition by ps.season order by ps.assists desc) as assists_rank,
-                   rank() over (partition by ps.season order by ps.steals desc) as steals_rank,
-                   rank() over (partition by ps.season order by ps.blocks desc) as blocks_rank,
-                   rank() over (partition by ps.season order by ps.turnovers) as turnovers_rank,
-                   rank() over (partition by ps.season order by ps.field_goal_pct desc) as field_goal_rank,
-                   rank() over (partition by ps.season order by ps.three_point_pct desc) as three_point_rank,
-                   rank() over (partition by ps.season order by ps.free_throw_pct desc) as free_throw_rank
-            from player_season_stats ps
+                   percent_rank() over (partition by ps.season, ps.kind order by ps.points desc) as points_percentile,
+                   percent_rank() over (partition by ps.season, ps.kind order by ps.rebounds desc) as rebounds_percentile,
+                   percent_rank() over (partition by ps.season, ps.kind order by ps.assists desc) as assists_percentile,
+                   percent_rank() over (partition by ps.season, ps.kind order by ps.steals desc) as steals_percentile,
+                   percent_rank() over (partition by ps.season, ps.kind order by ps.blocks desc) as blocks_percentile,
+                   percent_rank() over (partition by ps.season, ps.kind order by ps.field_goal_pct desc) as field_goal_percentile,
+                   percent_rank() over (partition by ps.season, ps.kind, profile.position order by ps.points desc) as position_points_percentile,
+                   percent_rank() over (partition by ps.season, ps.kind, profile.position order by ps.rebounds desc) as position_rebounds_percentile,
+                   percent_rank() over (partition by ps.season, ps.kind, profile.position order by ps.assists desc) as position_assists_percentile,
+                   percent_rank() over (partition by ps.season, ps.kind, profile.position order by ps.steals desc) as position_steals_percentile,
+                   percent_rank() over (partition by ps.season, ps.kind, profile.position order by ps.blocks desc) as position_blocks_percentile,
+                   percent_rank() over (partition by ps.season, ps.kind, profile.position order by ps.field_goal_pct desc) as position_field_goal_percentile,
+                   rank() over (partition by ps.season, ps.kind order by ps.points desc) as points_rank,
+                   rank() over (partition by ps.season, ps.kind order by ps.rebounds desc) as rebounds_rank,
+                   rank() over (partition by ps.season, ps.kind order by ps.assists desc) as assists_rank,
+                   rank() over (partition by ps.season, ps.kind order by ps.steals desc) as steals_rank,
+                   rank() over (partition by ps.season, ps.kind order by ps.blocks desc) as blocks_rank,
+                   rank() over (partition by ps.season, ps.kind order by ps.turnovers) as turnovers_rank,
+                   rank() over (partition by ps.season, ps.kind order by ps.field_goal_pct desc) as field_goal_rank,
+                   rank() over (partition by ps.season, ps.kind order by ps.three_point_pct desc) as three_point_rank,
+                   rank() over (partition by ps.season, ps.kind order by ps.free_throw_pct desc) as free_throw_rank
+            from lines ps
             left join player_profiles profile on profile.player_id = ps.player_id
         )
-        select *
-        from ranked_stats
-        where player_id = :player_id
-        order by (season = {ACTIVE_SEASON_SQL}) desc, season desc
+        select r.*, t.abbreviation as team, t.nba_team_id,
+               exists (select 1 from player_rookie_seasons rk where rk.player_id = r.player_id and rk.season = r.season) as is_rookie
+        from ranked_stats r left join teams t on t.id = r.team_id
+        where r.player_id = :player_id
+        order by (season = {scope().sql} and kind = '{scope().kind}') desc, season desc, kind = 'regular' desc, kind = 'playoffs' desc
         """
     )
     return db.execute(sql, {"player_id": player_id}).mappings().all()
@@ -118,10 +130,11 @@ def get_player_profile(db: Session, player_id: int):
 
 
 def get_player_game_logs(db: Session, player_id: int):
-    """Every game from the complete box scores, with opponent and result."""
+    """Every game of the scope from the complete box scores, with opponent and result."""
+    s = scope()
     sql = text(
         f"""
-        select b.player_id, g.id as game_id, b.season, b.minutes::text as minutes, b.points,
+        select b.player_id, {"g.id" if s.regular else "null::int"} as game_id, b.season, '{s.kind}' as kind, b.minutes::text as minutes, b.points,
                b.reb as rebounds, b.ast as assists, b.stl as steals, b.blk as blocks, b.tov as turnovers,
                b.fgm as field_goals_made, b.fga as field_goals_attempted,
                b.tpm as three_pointers_made, b.tpa as three_pointers_attempted,
@@ -129,11 +142,11 @@ def get_player_game_logs(db: Session, player_id: int):
                b.oreb, b.dreb, b.pf, b.nba_game_id, b.game_date::text as game_date,
                o.abbreviation as opponent, t.is_home, t.won, t.points as team_points, t.opponent_points,
                t.opponent_nba_team_id as opponent_id
-        from player_box_scores b
-        join team_box_scores t on t.nba_game_id = b.nba_game_id and t.nba_team_id = b.nba_team_id
+        from {s.table("player_box_scores")} b
+        join {s.table("team_box_scores")} t on t.nba_game_id = b.nba_game_id and t.nba_team_id = b.nba_team_id
         join teams o on o.nba_team_id = t.opponent_nba_team_id
-        left join games g on g.nba_game_id = b.nba_game_id
-        where b.player_id = :player_id and b.season = {ACTIVE_SEASON_SQL}
+        {"left join games g on g.nba_game_id = b.nba_game_id" if s.regular else ""}
+        where b.player_id = :player_id and {s.where("b")}
         order by b.game_date desc
         """
     )
@@ -141,7 +154,8 @@ def get_player_game_logs(db: Session, player_id: int):
 
 
 def get_player_totals(db: Session):
-    """Summed box scores and advanced rates per player for the most recent season."""
+    """Summed box scores and advanced rates per player for the scope's season and kind of games."""
+    s = scope()
     sql = text(
         f"""
         with box as (
@@ -153,21 +167,22 @@ def get_player_totals(db: Session):
                    sum(plus_minus)::int as plus_minus, sum(oreb) as oreb, sum(dreb) as dreb, sum(pf) as pf,
                    count(*) filter (where (points >= 10)::int + (reb >= 10)::int + (ast >= 10)::int + (stl >= 10)::int + (blk >= 10)::int >= 2) as double_doubles,
                    count(*) filter (where (points >= 10)::int + (reb >= 10)::int + (ast >= 10)::int + (stl >= 10)::int + (blk >= 10)::int >= 3) as triple_doubles
-            from player_box_scores
-            where season = {ACTIVE_SEASON_SQL}
+            from {s.table("player_box_scores")}
+            where {s.where()}
             group by player_id
         )
         select box.*, a.season_age, a.off_rating, a.def_rating, a.net_rating, a.ast_pct * 100 as ast_pct, a.ast_to,
                a.oreb_pct * 100 as oreb_pct, a.dreb_pct * 100 as dreb_pct, a.efg_pct * 100 as efg_pct, a.usg_pct * 100 as usg_pct,
                a.pace, a.pie * 100 as pie, a.defended_fga, a.defended_fg_pct * 100 as defended_fg_pct, a.defended_fg_diff * 100 as defended_fg_diff
         from box
-        left join player_advanced_stats a on a.player_id = box.player_id and a.season = {ACTIVE_SEASON_SQL}
+        left join {s.table("player_advanced_stats")} a on a.player_id = box.player_id and {s.where("a")}
         """
     )
     return db.execute(sql).mappings().all()
 
 
 def get_player_shots(db: Session, player_id: int):
+    s = scope()
     sql = text(
         f"""
         select player_id,
@@ -190,8 +205,8 @@ def get_player_shots(db: Session, player_id: int):
                shot_made,
                game_date::text as game_date,
                matchup
-        from shot_charts
-        where player_id = :player_id and season = {ACTIVE_SEASON_SQL}
+        from {s.table("shot_charts")}
+        where player_id = :player_id and {s.where()}
         order by game_date desc nulls last
         """
     )

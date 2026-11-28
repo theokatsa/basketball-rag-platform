@@ -2,6 +2,9 @@
 
     python training/train_similarity.py
 
+This is part 9: the 2024-25 season alone, saved as models/similarity_2024-25.npz. The model the site
+uses is learned from every season by training/train_similarity_seasons.py.
+
 There is no answer key for "similar", so the test is identification: each player is described
 twice, from two separate halves of the games, and a method is good when a player's closest
 match among everyone is his own other half. Two checks keep that honest:
@@ -24,12 +27,16 @@ from sklearn.cluster import KMeans  # noqa: E402
 from sklearn.metrics import silhouette_score  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
+from app.core.scope import pin_season  # noqa: E402
 from app.db import SessionLocal  # noqa: E402
 from app.services import league_data as data  # noqa: E402
 from app.services.cache import rows  # noqa: E402
+from app.core.scope import scope  # noqa: E402
 from app.services.shot_service import ZONE_SQL  # noqa: E402
 from app.services.stat_vectors import load_season  # noqa: E402
 from app.services.style_model import FEATURES, MODEL_FILE, NAMES, STYLE, features, learn, qualified  # noqa: E402
+
+pin_season("2024-25")  # results reported for the 2024-25 regular season
 
 FOLDS, SEED = 5, 3
 OLD = ["minutes", "points", "reb", "ast", "stl", "blk", "tov"]
@@ -41,7 +48,7 @@ def load():
         folk = data.people(db)
         shots = pd.DataFrame(rows(db, text(f"""
             select sc.player_id, sc.nba_game_id as game_id, {ZONE_SQL} as zone, sc.action_type as action, count(*) as tries, sum(sc.shot_distance) as feet
-            from shot_charts sc where sc.season = {data.SEASON} and sc.player_id is not null group by 1, 2, 3, 4""")))
+            from shot_charts sc where sc.season = {scope().sql} and sc.player_id is not null group by 1, 2, 3, 4""")))
         load_season(db)
     return box, shots, folk
 
@@ -202,7 +209,7 @@ def main():
     weights = np.sqrt((model["overall"] ** 2).sum(axis=1))
     print("most important features:", [(NAMES[i], round(float(weights[i]), 2)) for i in weights.argsort()[::-1][:12]])
     MODEL_FILE.parent.mkdir(exist_ok=True)
-    np.savez(MODEL_FILE, **model)
+    np.savez(MODEL_FILE.with_name("similarity_2024-25.npz"), **model)
     (Path(__file__).resolve().parent.parent / "evaluation" / "results" / "similarity.json").write_text(json.dumps(results, indent=1), encoding="utf-8")
 
 

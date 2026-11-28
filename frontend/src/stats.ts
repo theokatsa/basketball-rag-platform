@@ -63,14 +63,23 @@ export const STATS: StatDef[] = [
   { key: 'triple_doubles', label: 'Triple-doubles', short: 'TD', group: 'Impact', digits: 0, get: (_, t) => t?.triple_doubles ?? null, total: sum('triple_doubles') },
   { key: 'games_played', label: 'Games', short: 'GP', group: 'Other', digits: 0, get: (p) => p.games_played, total: sum('games_played') },
   { key: 'minutes', label: 'Minutes', short: 'MIN', group: 'Other', digits: 1, get: perGame('minutes'), total: sum('minutes') },
-  { key: 'age', label: 'Age in 2024-25', short: 'AGE', group: 'Other', digits: 0, get: (p, t) => t?.season_age ?? p.age },
+  { key: 'age', label: 'Age that season', short: 'AGE', group: 'Other', digits: 0, get: (p, t) => t?.season_age ?? p.age },
 ];
 const index = new Map(STATS.map((s) => [s.key, s]));
 export const statByKey = (key: string) => index.get(key) ?? STATS[0];
 export const formatStat = (s: StatDef, v: number | null) => (v == null ? '–' : `${s.signed && v > 0 ? '+' : ''}${v.toFixed(s.digits)}${s.suffix ?? ''}`);
 export const STAT_GROUPS: StatGroup[] = ['Scoring', 'Shooting', 'Playmaking', 'Rebounding', 'Defense', 'Impact'];
+/**
+ * How long the chosen season is against an 82-game regular season: 1 there, about 0.3 in the playoffs
+ * (the most games anyone played), 0.02 in the play-in. Minimums written for a regular season (games,
+ * attempts) shrink with it, so playoff leaders are not empty. Set when the player list loads.
+ */
+let seasonShare = 1;
+export const setSeasonLength = (mostGames: number) => { seasonShare = mostGames > 0 ? Math.min(1, mostGames / 82) : 1; };
+/** A regular-season minimum of games, for the chosen season and kind of games. */
+export const minGames = (regular: number) => Math.max(1, Math.round(regular * seasonShare));
 /** Enough attempts (or minutes) for this number to be compared fairly. */
-export const qualifies = (s: StatDef, t?: PlayerTotals) => !s.attempts || (t != null && s.attempts[0](t) >= s.attempts[1]);
+export const qualifies = (s: StatDef, t?: PlayerTotals) => !s.attempts || (t != null && s.attempts[0](t) >= Math.max(1, s.attempts[1] * seasonShare));
 
 export const POSITIONS = ['Guard', 'Forward', 'Center'];
 export const playsPosition = (p: PlayerDirectoryRow, position: string) => !position || (p.position ?? '').includes(position);
@@ -78,3 +87,23 @@ export const playsPosition = (p: PlayerDirectoryRow, position: string) => !posit
 /** Colours for compared players, checked for colour-blind separation on the dark surface. */
 export const SERIES = ['#e8590c', '#3987e5', '#199e70', '#9085e9', '#c98500', '#d55181'];
 export const MAX_COMPARE = SERIES.length;
+
+/** How counting statistics are measured: per game, per 36 minutes on court, or per 100 possessions on court. */
+export type Rate = 'game' | 'per36' | 'per100';
+export const RATES: [Rate, string][] = [['game', 'Per game'], ['per36', 'Per 36 min'], ['per100', 'Per 100 poss']];
+export const RATE_NOTE: Record<Rate, string> = { game: 'per game', per36: 'per 36 minutes', per100: 'per 100 possessions' };
+/** The counting statistics: a season total that a rate can divide. Percentages, ratings and records are rates already. */
+const COUNTS = new Set(['points', 'fgm', 'threes', 'ftm', 'fta', 'assists', 'turnovers', 'rebounds', 'oreb', 'dreb', 'steals', 'blocks', 'pf', 'plus_minus']);
+export const hasRate = (s: StatDef) => COUNTS.has(s.key) && !!s.total;
+/** Minutes before a per-minute number means anything (a full season's 500, scaled like the other minimums). */
+export const rateQualifies = (rate: Rate, t?: PlayerTotals) => rate === 'game' || (t != null && t.minutes >= Math.max(1, 500 * seasonShare));
+/** A statistic measured at this rate; statistics without a rate keep their usual value. */
+export function rateValue(s: StatDef, p: PlayerDirectoryRow, t: PlayerTotals | undefined, rate: Rate): number | null {
+  if (rate === 'game' || !hasRate(s)) return s.get(p, t);
+  if (!t || !t.minutes) return null;
+  const count = s.key === 'plus_minus' ? t.plus_minus : Number(s.total!(t));
+  if (!Number.isFinite(count)) return null;
+  if (rate === 'per36') return (count / t.minutes) * 36;
+  const possessions = t.pace ? (t.pace * t.minutes) / 48 : 0;  // pace: possessions per 48 minutes on court
+  return possessions ? (count / possessions) * 100 : null;
+}

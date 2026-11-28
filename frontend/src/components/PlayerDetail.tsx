@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
+import { SeasonPicker } from './SeasonPicker';
+import { KIND_LABEL, setScope, useSeasonView } from '../season';
+import { playedIn, scopeRow, SeasonHistory } from './SeasonHistory';
 import { useApp } from '../AppContext';
-import { formatStat, qualifies, statByKey } from '../stats';
-import type { Fit, Matchup, PlayerDetailData, SimilarPlayerResult } from '../types';
+import { formatStat, qualifies, statByKey, minGames } from '../stats';
+import type { Fit, Matchup, PlayerDetailData, SeasonWeight, SimilarPlayerResult } from '../types';
 import { useApi } from '../useApi';
 import { teamVars } from '../teamColors';
 import { fractionPct, radarMetrics, rankLabel } from '../utils';
 import { Avatar } from './Avatar';
 import { simulatedNote } from './MostViewed';
-import { Loading, PlayerCell, Segmented, TeamLogo } from './Common';
+import { Loading, PlayerCell, RookieTag, Segmented, TeamLogo } from './Common';
 import { signed } from './CourtZones';
 import { MatchFeedback } from './Feedback';
 import type { Verdict } from './Feedback';
@@ -17,9 +20,9 @@ import { BackIcon, CompareIcon, HeartIcon } from './Icons';
 import { RadarChart, toneFor } from './RadarChart';
 import { ShotChart } from './ShotChart';
 
-type Props = { detail: PlayerDetailData | null; loading: boolean; error: string | null; onBack: () => void };
-type Section = 'overview' | 'shots' | 'games' | 'similar' | 'fit';
-const SECTIONS: [Section, string][] = [['overview', 'Overview'], ['shots', 'Shot chart'], ['games', 'Game log'], ['similar', 'Similar players'], ['fit', 'Teammates and opponents']];
+type Props = { detail: PlayerDetailData | null; loading: boolean; error: string | null; onBack: () => void; onRetry?: () => void };
+type Section = 'overview' | 'seasons' | 'shots' | 'games' | 'similar' | 'fit';
+const SECTIONS: [Section, string][] = [['overview', 'Overview'], ['seasons', 'Seasons'], ['shots', 'Shot chart'], ['games', 'Game log'], ['similar', 'Similar players'], ['fit', 'Teammates and opponents']];
 
 /** The bars show other things than the radar: efficiency, rates and impact. */
 const BARS: [string, string[]][] = [
@@ -36,14 +39,15 @@ function Strengths({ detail }: { detail: PlayerDetailData }) {
   const { players, totals, byId } = useApp();
   const [scope, setScope] = useState<'position' | 'all'>('position');
   const { player, profile, stats } = detail;
-  const latest = stats[0];
+  const view = useSeasonView();
+  const latest = scopeRow(stats, view);
   const position = profile.position;
   const main = position?.split('-')[0] ?? '';
   const active = position ? scope : 'all';
   const row = byId.get(player.id);
   const groups = useMemo(() => {
     if (!row) return [];
-    const pool = players.filter((p) => (p.games_played ?? 0) >= 20 && (p.minutes ?? 0) >= 12 && (active === 'all' || (p.position ?? '').split('-')[0] === main));
+    const pool = players.filter((p) => (p.games_played ?? 0) >= minGames(20) && (p.minutes ?? 0) >= 12 && (active === 'all' || (p.position ?? '').split('-')[0] === main));
     return BARS.map(([title, keys]) => [title, keys.flatMap((key) => {
       const s = statByKey(key), t = totals[player.id], v = s.get(row, t);
       if (v == null || !qualifies(s, t)) return [];
@@ -85,9 +89,10 @@ const KIND_NOTES: Record<Kind, string> = {
 function Similar({ similar: first, playerId }: { similar: SimilarPlayerResult[]; playerId: number }) {
   const [kind, setKind] = useState<Kind>('overall');
   const [variant, setVariant] = useState<'any' | 'younger' | 'better'>('any');
-  const plain = kind === 'overall' && variant === 'any';
+  const [span, setSpan] = useState<'seasons' | 'season'>('seasons');
+  const plain = kind === 'overall' && variant === 'any' && span === 'seasons';
   const audience = useApi<{ viewers: number; rank: number | null; players: number; users: number; simulated: number }>(`/players/${playerId}/audience`);
-  const alternative = useApi<SimilarPlayerResult[]>(plain ? null : `/players/${playerId}/similar?limit=6&kind=${kind}&variant=${variant}`);
+  const alternative = useApi<SimilarPlayerResult[]>(plain ? null : `/players/${playerId}/similar?limit=6&kind=${kind}&variant=${variant}&span=${span}`);
   const similar = plain ? first : alternative.data ?? [];
   const { byId, user, compareIds, setCompareIds, go } = useApp();
   const [chosen, setChosen] = useState(0);
@@ -103,15 +108,17 @@ function Similar({ similar: first, playerId }: { similar: SimilarPlayerResult[];
   const focus = similar[chosen];
   const other = focus && byId.get(focus.player_id);
   const show = (v: number, percent: boolean) => `${v.toFixed(1)}${percent ? '%' : ''}`;
+  const weights = (list: SeasonWeight[]) => list.map((w) => `${w.season} ${Math.round(w.weight * 100)}%`).join(', ');
   const compare = (id: number) => { setCompareIds([playerId, id, ...compareIds.filter((c) => c !== playerId && c !== id)].slice(0, 2)); go('compare'); };
   return (
     <>
       <section className="panel wide">
-        <div className="panel-header"><div><h2>Similar players</h2><p>Pick one to see why.</p></div><div className="panel-tools"><Segmented label="Compare by" value={kind} options={KINDS} onChange={(k) => { setKind(k); setChosen(0); }} /><Segmented label="Show" value={variant} options={[['any', 'Anyone'], ['younger', 'Younger'], ['better', 'Better']]} onChange={(v) => { setVariant(v); setChosen(0); }} /></div></div>
+        <div className="panel-header"><div><h2>Similar players</h2><p>Pick one to see why.</p></div><div className="panel-tools similar-tools"><Segmented label="Compare by" value={kind} options={KINDS} onChange={(k) => { setKind(k); setChosen(0); }} /><Segmented label="Show" value={variant} options={[['any', 'Anyone'], ['younger', 'Younger'], ['better', 'Better']]} onChange={(v) => { setVariant(v); setChosen(0); }} />{kind !== 'production' && <Segmented label="Seasons" value={span} options={[['seasons', 'All seasons'], ['season', 'This season']]} onChange={(v) => { setSpan(v); setChosen(0); }} />}</div></div>
+        {kind !== 'production' && span === 'seasons' && (similar[0]?.own_seasons?.length ?? 0) > 0 && <p className="radar-note similar-span-note">Every player is described by his seasons up to this one, the latest counting most: {own?.full_name ?? 'this player'} is {weights(similar[0].own_seasons ?? [])}. The weights were measured: they are the mix that best finds a player’s own next season.</p>}
         {!plain && alternative.error ? <p className="status error">{alternative.error}</p> : !plain && !alternative.data ? <Loading height="18rem" /> : !similar.length ? <p className="status">No player matches.</p> : (
           <div className="similar-split">
             <div className="similar-pick" role="group" aria-label="Similar players">
-              {similar.map((r, i) => { const p = byId.get(r.player_id); return p && <button type="button" key={r.player_id} aria-pressed={i === chosen} onClick={() => setChosen(i)}><Avatar key={p.nba_player_id} name={p.full_name} nbaPlayerId={p.nba_player_id} className="player-thumb" /><span><b>{p.full_name}</b><small>{p.club}, {p.position}</small></span><strong>{Math.round(r.similarity * 100)}%</strong></button>; })}
+              {similar.map((r, i) => { const p = byId.get(r.player_id); return p && <button type="button" key={r.player_id} style={teamVars(p.club_team_id)} aria-pressed={i === chosen} onClick={() => setChosen(i)}><Avatar key={p.nba_player_id} name={p.full_name} nbaPlayerId={p.nba_player_id} className="player-thumb" /><span><b>{p.full_name}</b><small>{p.club}, {p.position}</small></span><strong>{Math.round(r.similarity * 100)}%</strong></button>; })}
             </div>
             {focus && other && own && (
               <div className="why">
@@ -124,7 +131,7 @@ function Similar({ similar: first, playerId }: { similar: SimilarPlayerResult[];
                   <tbody>{focus.alike.map((t) => <tr key={t.label}><th scope="row">{t.label}</th><td>{show(t.own, t.percent)}</td><td>{show(t.other, t.percent)}</td><td><i><em style={{ width: `${t.closeness * 100}%` }} /></i></td></tr>)}</tbody>
                   {focus.apart.length > 0 && <><thead><tr><th scope="col" colSpan={4}>Where they differ</th></tr></thead><tbody>{focus.apart.map((t) => <tr key={t.label}><th scope="row">{t.label}</th><td>{show(t.own, t.percent)}</td><td>{show(t.other, t.percent)}</td><td><i className="low"><em style={{ width: `${Math.max(4, t.closeness * 100)}%` }} /></i></td></tr>)}</tbody></>}
                 </table>
-                <p className="radar-note">{KIND_NOTES[kind]} A typical pair of players scores 10%.</p>
+                <p className="radar-note">{KIND_NOTES[kind]} A typical pair of players scores 10%.{span === 'seasons' && kind !== 'production' && focus.seasons?.length ? ` ${other.full_name}: ${weights(focus.seasons)}. Numbers are weighted the same way.` : ''}</p>
                 <MatchFeedback playerId={playerId} otherId={other.player_id} otherName={other.full_name} kind={kind} variant={variant} rank={chosen + 1} similarity={focus.similarity} votes={votes} onVote={(key, v) => setVotes((all) => ({ ...all, [key]: v }))} />
                 <PlayerCell player={other} note="Open profile" />
               </div>
@@ -158,7 +165,7 @@ function FitPanels({ playerId }: { playerId: number }) {
     <>
       <section className="panel wide">
         <div className="panel-header"><div><h2>Ideal teammates</h2><p>Players on other teams who cover weaker skills without needing the same ball</p></div></div>
-        <div className="ideal-grid">{data.ideal_teammates.map((t) => { const p = byId.get(t.player_id); return p && <article key={t.player_id}><PlayerCell player={p} /><p>{t.reasons.length ? `Brings ${t.reasons.join(', ')}.` : 'Strong all-round fit.'}</p><small>{t.usage.toFixed(0)}% usage, overall score {t.score}</small></article>; })}</div>
+        <div className="ideal-grid">{data.ideal_teammates.map((t) => { const p = byId.get(t.player_id); return p && <article key={t.player_id} style={teamVars(p.club_team_id)}><PlayerCell player={p} /><p>{t.reasons.length ? `Brings ${t.reasons.join(', ')}.` : 'Strong all-round fit.'}</p><small>{t.usage.toFixed(0)}% usage, overall score {t.score}</small></article>; })}</div>
         <p className="radar-note">Skills below average that a teammate should cover: {data.skills.filter((s) => s.z < -0.25).sort((a, b) => a.z - b.z).slice(0, 4).map((s) => s.label).join(', ') || 'none stand out'}. This is a statistical fit, not a trained model.</p>
       </section>
       {pairs.length > 0 && (
@@ -186,23 +193,28 @@ function FitPanels({ playerId }: { playerId: number }) {
   );
 }
 
-export function PlayerDetail({ detail, loading, error, onBack }: Props) {
+export function PlayerDetail({ detail, loading, error, onBack, onRetry }: Props) {
   const { favoriteIds, toggleFavorite, compareWith, byId, go, user } = useApp();
+  const view = useSeasonView();
   const [section, setSection] = useState<Section>('overview');
+  // A player who did not reach these playoffs is shown with that season's regular season instead.
+  const missedPlayoffs = detail != null && view.kind === 'playoffs' && !scopeRow(detail.stats, view) && detail.stats.some((s) => s.season === view.season && s.kind === 'regular');
+  useEffect(() => { if (missedPlayoffs) setScope({ season: view.season, kind: 'regular' }, view.list?.current); }, [missedPlayoffs, view.season, view.list]);
   if (!detail) {
     return (
       <section className="player-detail">
         <div className="detail-topbar"><button type="button" className="back-button" onClick={onBack}><BackIcon />Back</button></div>
         {loading && !error
           ? <div className="skeleton-block" aria-busy="true" aria-label="Loading player"><span className="skeleton" style={{ height: '13rem' }} /><span className="skeleton" style={{ height: '6rem' }} /><span className="skeleton" style={{ height: '20rem' }} /></div>
-          : <div className="panel"><p className="status error" role="alert">{error ?? 'Player not found.'}</p></div>}
+          : <div className="panel load-failed"><p className="status error" role="alert">{error ?? 'Player not found.'}</p>{error && onRetry && <button type="button" className="ghost-button accent" onClick={onRetry}>Try again</button>}</div>}
       </section>
     );
   }
   const { player, profile, stats, logs, shots, similar } = detail;
   const favorite = favoriteIds.includes(player.id);
   const row = byId.get(player.id);
-  const latest = stats[0];
+  // The row of the season and kind of games the site shows; a player may have none (no playoffs).
+  const latest = scopeRow(stats, view);
   const facts = [row?.club_full_name, profile.position, profile.age != null && `${profile.age} years old`, profile.height && formatHeight(profile.height), profile.weight && `${profile.weight} lb`].filter(Boolean);
   const tiles: [string, string, number | null][] = latest
     ? [
@@ -212,9 +224,9 @@ export function PlayerDetail({ detail, loading, error, onBack }: Props) {
       ]
     : [];
   return (
-    <section className="player-detail">
+    <section className={`player-detail tab-${section}`} style={teamVars(row?.club_team_id)}>
       <div className="detail-topbar">
-        <button type="button" className="back-button" onClick={onBack}><BackIcon />Back</button>
+        <div className="detail-topbar-left"><button type="button" className="back-button" onClick={onBack}><BackIcon />Back</button><SeasonPicker played={playedIn(stats)} /></div>
         <div className="detail-actions">
           <button type="button" className="ghost-button accent" onClick={() => setSection('shots')}>Shot chart</button>
           <button type="button" className="ghost-button" onClick={() => go('report', player.id)}>Scouting report</button>
@@ -231,17 +243,18 @@ export function PlayerDetail({ detail, loading, error, onBack }: Props) {
             <h2>{player.full_name}</h2>
             <ul className="fact-list">{facts.map((fact) => <li key={String(fact)}>{fact}</li>)}</ul>
           </div>
-          {latest && <p className="hero-season">{latest.season}<span>{latest.games_played} games</span></p>}
+          {latest && <p className="hero-season">{latest.season}{latest.kind !== 'regular' && <span className="kind-tag">{KIND_LABEL[latest.kind]}</span>}{latest.is_rookie && <RookieTag season={latest.season} long />}<span>{latest.games_played} {latest.games_played === 1 ? 'game' : 'games'}</span></p>}
         </div>
         {latest
           ? <dl className="stat-tiles">{tiles.map(([label, value, rank]) => <div key={label} className={rank != null && rank <= 25 ? 'elite' : ''}><dt>{label}</dt><dd>{value}</dd><dd className="tile-note">{rank != null ? `${rankLabel(rank)} in league` : 'per game'}</dd></div>)}</dl>
-          : <p className="status">No season statistics available.</p>}
+          : <p className="scope-missing">{player.full_name} did not play in the {view.long}.{stats.length > 0 && <button type="button" className="link-button" onClick={() => setSection('seasons')}>See all seasons</button>}</p>}
       </header>
 
       <nav className="section-tabs" aria-label="Profile sections">{SECTIONS.map(([key, label]) => <button type="button" key={key} aria-current={section === key ? 'true' : undefined} onClick={() => setSection(key)}>{label}</button>)}</nav>
 
       <div className="detail-grid">
         {section === 'overview' && <Strengths detail={detail} />}
+        {section === 'seasons' && <SeasonHistory stats={stats} />}
         {section === 'shots' && <section className="panel wide"><div className="panel-header"><div><h2>Shot chart</h2></div></div>{shots ? <ShotChart shots={shots} /> : <span className="skeleton" style={{ height: '30rem' }} />}</section>}
         {section === 'games' && (logs ? <GameLogs logs={logs} /> : <section className="panel wide"><span className="skeleton" style={{ height: '20rem' }} /></section>)}
         {section === 'similar' && <Similar similar={similar} playerId={player.id} />}

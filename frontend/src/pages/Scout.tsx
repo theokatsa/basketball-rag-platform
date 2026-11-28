@@ -8,9 +8,10 @@ import { PlayerPicker } from '../components/PlayerPicker';
 import { POSITIONS } from '../stats';
 import type { SimilarPlayerResult } from '../types';
 import { usePersisted } from '../usePersisted';
+import { withScope } from '../season';
 
 async function post<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(`/api${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const response = await fetch(`/api${withScope(path)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!response.ok) {
     const detail = ((await response.json().catch(() => null)) as { detail?: unknown } | null)?.detail;
     throw new Error(typeof detail === 'string' ? detail : 'The request failed. Check the values and try again.');
