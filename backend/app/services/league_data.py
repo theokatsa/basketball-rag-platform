@@ -52,7 +52,9 @@ def team_games(db) -> pd.DataFrame:
         frame["margin"] = frame["points"] - frame["a_points"]
         frame["overtime"] = frame["q5"].notna() if "q5" in frame else False
         frame["game_date"] = pd.to_datetime(frame["game_date"])
-        return frame.sort_values(["game_date", "game_id"]).reset_index(drop=True)
+        frame = frame.sort_values(["game_date", "game_id"]).reset_index(drop=True)
+        frame["rest"] = frame.groupby("team")["game_date"].diff().dt.days - 1  # days off before the game: 0 is a back-to-back
+        return frame
 
     return cached("frame_team_games", load)
 
@@ -61,7 +63,7 @@ def box_scores(db) -> pd.DataFrame:
     def load():
         s = scope()
         frame = _frame(db, f"select nba_game_id as game_id, player_id, nba_team_id as team, {', '.join(SUMS)}, plus_minus from {s.table('player_box_scores')} where {s.where()}")
-        games = team_games(db)[["game_id", "team", "opp", "home", "won", "margin", "overtime", "game_date"]]
+        games = team_games(db)[["game_id", "team", "opp", "home", "won", "margin", "overtime", "game_date", "rest"]]
         frame = frame.merge(games, on=["game_id", "team"])
         tens = sum((frame[c] >= 10).astype(int) for c in ("points", "reb", "ast", "stl", "blk"))
         frame["double_doubles"], frame["triple_doubles"] = (tens >= 2).astype(int), (tens >= 3).astype(int)

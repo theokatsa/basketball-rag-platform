@@ -16,11 +16,22 @@ season): span "each" (every season side by side), "all" (the seasons added up), 
 to another, "most improved"), and topic "roster" (teammates, teams played for, trades) from the box
 scores of every season (history_service.py). They are left out of the single-season schema too.
 
+part and topic "opinion" were added on 2026-11-29 (live site only, like season; prompt "reader-4"):
+part is the part of the game the numbers come from (a quarter, a half, overtime, clutch time; game_parts.py), and
+"opinion" is a judgement the numbers can inform ("who is better", "who deserves MVP", "is X overrated"), answered
+with the numbers behind a view rather than declined (rag_service.opinion).
+
+dates was added on 2026-11-30 (live site only, like season; prompt "reader-6"): only the games on these days. It lets a
+follow-up point into one game the answer before named ("which players scored those 53 points?": the team, the opponent,
+the day and the quarter), and a player's numbers in a part of one game are then counted from the play-by-play.
+
 topic
   season      averages, totals and rates over the season or a slice of it ("most rebounds per game")
   single_game single games ranked ("most points in a game"), or a player's or team's best game
   game_count  games that meet conditions, counted ("how many 30-point games")
   roster      teammates and teams across seasons: `roster` says which question (multi-season schema only)
+  opinion     a judgement from the numbers: the players and teams named, and the measure that matters most if one does
+              (multi-season schema only)
   other       what the structure cannot say: shot zones and types, defenders and matchups, duos and
               lineups, quarters, streaks, standings, similar players, team needs. The rule reader answers.
 operation
@@ -34,7 +45,7 @@ operation
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -43,8 +54,9 @@ from app.services.metrics import PLAYER_BY_KEY, TEAM_BY_KEY
 STAT_KEYS = sorted(set(PLAYER_BY_KEY) | set(TEAM_BY_KEY))
 REASONS = ["other_season_or_career", "playoffs", "awards_or_draft", "not_a_statistic", "not_recorded", "other"]
 TOPICS = ["season", "single_game", "game_count", "other"]
-TOPICS_MANY = ["season", "single_game", "game_count", "roster", "other"]
+TOPICS_MANY = ["season", "single_game", "game_count", "roster", "opinion", "other"]
 SPANS = ["one", "each", "all", "change"]
+PARTS = ["game", "q1", "q2", "q3", "q4", "first_half", "second_half", "overtime", "clutch", "last_2_minutes", "any_quarter"]
 ROSTERS = ["teammates", "former_teammates", "teams", "changed_teams", "played_for"]
 OPERATIONS = ["rank", "value", "count", "average", "sum", "list", "compare"]
 BASES = ["per_game", "total", "in_game"]  # in_game: the value in one game, to choose or count games
@@ -73,7 +85,7 @@ class StatQuery(BaseModel):
     answerable: bool = True
     reason: Literal[tuple(REASONS)] | None = None  # type: ignore[valid-type]
     restated: str = Field(default="", max_length=300)  # the question as the reader understood it, in plain English
-    topic: Literal["season", "single_game", "game_count", "roster", "other"] = "season"
+    topic: Literal["season", "single_game", "game_count", "roster", "opinion", "other"] = "season"
     entity: Literal["player", "team"] = "player"
     players: list[str] = Field(default_factory=list, max_length=8)
     teams: list[str] = Field(default_factory=list, max_length=6)  # the teams the question is about
@@ -101,9 +113,15 @@ class StatQuery(BaseModel):
     # earlier seasons, optionally now on on_teams), teams (the teams each named player played for), changed_teams
     # (players who played for more than one team in a season), played_for (players who played for every team in on_teams).
     roster: Literal["teammates", "former_teammates", "teams", "changed_teams", "played_for"] | None = None
+    # The part of the game (2026-11-29): "game" the whole game; q1-q4; first_half, second_half; overtime; clutch (last 5
+    # minutes of the fourth quarter or overtime, score within 5); last_2_minutes (the same, last 2 minutes); any_quarter
+    # (single quarters ranked or counted: "most points in a quarter", teams only).
+    part: Literal["game", "q1", "q2", "q3", "q4", "first_half", "second_half", "overtime", "clutch", "last_2_minutes", "any_quarter"] = "game"
+    # Only the games on these days, YYYY-MM-DD (2026-11-30): one game the answer before named, or "on Christmas Day".
+    dates: list[Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]] = Field(default_factory=list, max_length=4)
 
 
-SEASON_FIELDS = {"season", "season_type", "span", "seasons", "roster"}  # left out of everything the single-season reader sees
+SEASON_FIELDS = {"season", "season_type", "span", "seasons", "roster", "part", "dates"}  # left out of everything the single-season reader sees
 
 
 def json_schema(seasons: list[str] | None = None) -> dict:
@@ -142,5 +160,5 @@ def json_schema(seasons: list[str] | None = None) -> dict:
         "limit": {"type": "integer"},
         **({"season": nullable({"type": "string", "enum": seasons}), "season_type": {"type": "string", "enum": ["regular", "playoffs", "playin"]},
             "span": {"type": "string", "enum": SPANS}, "seasons": {"type": "array", "items": {"type": "string", "enum": seasons}},
-            "roster": nullable({"type": "string", "enum": ROSTERS})} if seasons else {}),
+            "roster": nullable({"type": "string", "enum": ROSTERS}), "part": {"type": "string", "enum": PARTS}, "dates": strings} if seasons else {}),
     })

@@ -22,8 +22,15 @@ The best d is stored with the model and used by the site's multi-season similari
 
 Writes models/similarity.npz (the model the site uses) and evaluation/results/similarity_seasons.json.
 The 2024-25 model of part 9 is kept as models/similarity_2024-25.npz.
+
+    python training/train_similarity_seasons.py --clutch
+
+asks whether clutch time helps (2026-11-30): the same tests with four clutch features added (style_model.
+clutch_features, from the play-by-play, data/clutch/ by scripts/build_clutch_games.py), against the same methods
+without them. It only measures: it writes evaluation/results/similarity_clutch.json and leaves the model alone.
 """
 
+import argparse
 import gc
 import json
 import sys
@@ -42,18 +49,31 @@ from app.services import cache  # noqa: E402
 from app.services import league_data as data  # noqa: E402
 from app.services.cache import rows  # noqa: E402
 from app.services.shot_service import ZONE_SQL  # noqa: E402
-from app.services.style_model import MODEL_FILE, NAMES, STYLE, features, learn, qualified  # noqa: E402
+from app.services.style_model import CLUTCH_NAMES, MODEL_FILE, NAMES, STYLE, clutch_features, features, learn, qualified  # noqa: E402
 from training.train_similarity import agreement, archetypes, halves, identify, old_vectors, standardise, summary, sums  # noqa: E402
 
 FOLDS, SEED, SIZE = 5, 3, 24
 ORDER = sorted(SEASONS)  # oldest first
 RESULTS = Path(__file__).resolve().parent.parent / "evaluation" / "results" / "similarity_seasons.json"
+CLUTCH_RESULTS = RESULTS.with_name("similarity_clutch.json")
+CLUTCH_DIR = Path(__file__).resolve().parents[2] / "data" / "clutch"
+CLUTCH = list(range(len(NAMES), len(NAMES) + len(CLUTCH_NAMES)))  # their columns, after the usual ones
 DECAYS = [0.0, 0.25, 0.5, 0.75, 1.0]
 MINUTE_PRIORS = [0, 500, 1000]  # weight of a season also grows with its minutes: m / (m + prior)
 
 
-def season_views(db, season: str) -> dict:
-    """Everything the tests need from one season, as small matrices; the raw frames are dropped after."""
+def half_games(box: pd.DataFrame, how: str) -> list[pd.DataFrame]:
+    """The (player_id, game_id) of each half, split exactly as train_similarity.halves splits them."""
+    box = box.sort_values(["game_date", "game_id"])
+    n = box.groupby("player_id").cumcount()
+    size = box.groupby("player_id").game_id.transform("size")
+    part = n % 2 if how == "odd/even" else (n >= size / 2).astype(int)
+    return [box[part == k][["player_id", "game_id"]] for k in (0, 1)]
+
+
+def season_views(db, season: str, clutch: bool = False) -> dict:
+    """Everything the tests need from one season, as small matrices; the raw frames are dropped after.
+    clutch: add the clutch features (columns CLUTCH) from data/clutch/<season>.csv.gz."""
     with use_scope(season):
         box = data.box_scores(db)[["player_id", "game_id", "game_date", *data.SUMS]]
         folk = data.people(db)[["full_name", "position"]]
@@ -63,7 +83,14 @@ def season_views(db, season: str) -> dict:
     full = sums(box)
     pool = full.index[qualified(full) & (full.gp >= 30)]
     pool = pool[pool.isin(folk.index)]
-    x = features(full, shots).loc[pool]
+    games = pd.read_csv(CLUTCH_DIR / f"{season}.csv.gz", dtype={"game_id": str}) if clutch else None
+    box = box.assign(game_id=box.game_id.astype(str))
+
+    def described(summed, shot_rows, which):
+        x = features(summed, shot_rows)
+        return pd.concat([x, clutch_features(which, games, x.index)], axis=1) if clutch else x
+
+    x = described(full, shots, box[["player_id", "game_id"]]).loc[pool]
     mean, spread = x.mean().to_numpy(), x.std().to_numpy()
 
     def z(frame):
@@ -74,7 +101,8 @@ def season_views(db, season: str) -> dict:
            "old_full": old_vectors(full).loc[pool].to_numpy()}
     for how in ("odd/even", "first/second"):
         (sa, ha), (sb, hb) = halves(box, shots, how)
-        out[how] = (z(features(sa, ha)), z(features(sb, hb)))
+        ga, gb = half_games(box, how)
+        out[how] = (z(described(sa, ha, ga)), z(described(sb, hb, gb)))
         out[f"old {how}"] = standardise(old_vectors(sa).loc[pool].to_numpy(), old_vectors(sb).loc[pool].to_numpy())
     del box, shots, full
     cache._store.clear()
@@ -98,8 +126,11 @@ def rows_of(view: dict, ids) -> np.ndarray:
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--clutch", action="store_true", help="measure the clutch features; leaves the model alone")
+    clutch = parser.parse_args().clutch
     with SessionLocal() as db:
-        views = [season_views(db, s) for s in ORDER]
+        views = [season_views(db, s, clutch) for s in ORDER]
     players = np.unique(np.concatenate([v["pool"] for v in views]))
     fold_of = dict(zip(players, np.random.default_rng(SEED).permutation(len(players)) % FOLDS))
     for v in views:
@@ -125,12 +156,20 @@ def main():
 
     every = list(range(len(NAMES)))
     methods = {"12 statistics, Euclidean (part 9, before)": None, "42 features, Euclidean": "raw"}
-    for size in (16, 24, 32):
+    if clutch:  # the same learned methods with and without the clutch columns; the rest as before
+        methods = {}
+        for size in (16, 24, 32):
+            methods[f"learned on all seasons, {size} dimensions"] = (ORDER, False, every, size)
+            methods[f"learned on all seasons, {size} dimensions, with clutch"] = (ORDER, False, every + CLUTCH, size)
+            methods[f"learned on all seasons and next-season pairs, {size} dimensions"] = (ORDER, True, every, size)
+            methods[f"learned on all seasons and next-season pairs, {size} dimensions, with clutch"] = (ORDER, True, every + CLUTCH, size)
+    for size in (() if clutch else (16, 24, 32)):
         methods[f"learned on 2024-25 only, {size} dimensions (part 9)"] = (["2024-25"], False, every, size)
         methods[f"learned on all seasons, {size} dimensions"] = (ORDER, False, every, size)
         methods[f"learned on all seasons and next-season pairs, {size} dimensions"] = (ORDER, True, every, size)
-    methods["learned on all seasons, style only, 24 dimensions"] = (ORDER, False, STYLE, 24)
-    methods["learned on all seasons and next-season pairs, style only, 24 dimensions"] = (ORDER, True, STYLE, 24)
+    if not clutch:
+        methods["learned on all seasons, style only, 24 dimensions"] = (ORDER, False, STYLE, 24)
+        methods["learned on all seasons and next-season pairs, style only, 24 dimensions"] = (ORDER, True, STYLE, 24)
 
     results, fitted = {}, {}
     for label, how in methods.items():
@@ -138,7 +177,7 @@ def main():
         hits = []
         for f in range(FOLDS):
             if how is None or how == "raw":
-                project, columns = (lambda x: x), every
+                project, columns = (lambda x: x[:, every]), every
             else:
                 seasons, with_next, columns, size = how
                 w = learn(*training_rows(f, seasons, with_next, columns), size)
@@ -167,6 +206,16 @@ def main():
     print("|---|---|---|---|---|---|")
     for label, r in results.items():
         print(f"| {label} | {r['odd/even']['top1']:.3f} | {r['first/second']['top1']:.3f} | {r['next season']['top1']:.3f} | {r['next season']['top5']:.3f} | {r['position']:.3f} |")
+    if clutch:
+        weights = {}
+        for label, how in methods.items():
+            if how[2] is not every:  # how much of the learned projection the clutch columns carry
+                w = np.mean([np.sqrt((fitted[(label, f)] ** 2).sum(axis=1)) for f in range(FOLDS)], axis=0)
+                weights[label] = {CLUTCH_NAMES[k]: round(float(w[len(NAMES) + k]), 3) for k in range(len(CLUTCH_NAMES))} | {"median of the others": round(float(np.median(w[:len(NAMES)])), 3)}
+                print(f"  weights, {label}: {weights[label]}")
+        CLUTCH_RESULTS.write_text(json.dumps({"seasons": ORDER, "players": int(len(players)), "methods": results, "clutch_weights": weights}, indent=1), encoding="utf-8")
+        print(f"saved {CLUTCH_RESULTS.name}; the model was not changed")
+        return
 
     # The method the site uses: chosen by the next-season test, the one closest to what multi-season similarity needs.
     learned = [k for k, how in methods.items() if isinstance(how, tuple) and how[2] is every]

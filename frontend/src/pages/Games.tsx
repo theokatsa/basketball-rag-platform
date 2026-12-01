@@ -8,6 +8,7 @@ import { Dropdown, TeamSelect, useTeamList } from '../components/Dropdown';
 import { GameCourt } from '../components/GameCourt';
 import { BackIcon } from '../components/Icons';
 import { Pagination, usePaged } from '../components/Pagination';
+import { PlayByPlay } from '../components/PlayByPlay';
 import { colorVars, matchColors } from '../teamColors';
 import type { TeamColor } from '../teamColors';
 import type { BoxLine, GameDetail, GameSummary, PlayerBox, TeamBox } from '../types';
@@ -163,6 +164,7 @@ function Periods({ game, away, home, colors }: { game: GameDetail; away: TeamBox
 export function Game({ id }: { id: string }) {
   const { open, go } = useApp();
   const { data, error } = useApi<GameDetail>(`/games/${id}`);
+  const [tab, setTab] = usePersisted<'summary' | 'plays'>('game-tab', 'summary');
   if (error) return <LoadError message={error} />;
   if (!data) return <Loading height="40rem" />;
   const [away, home] = data.teams;
@@ -180,6 +182,10 @@ export function Game({ id }: { id: string }) {
         {teamHead(home)}
         <Periods game={data} away={away} home={home} colors={colors} />
       </header>
+
+      <div className="game-tabs"><Segmented label="Game view" value={tab} options={[['summary', 'Summary'], ['plays', 'Play-by-play']]} onChange={setTab} /></div>
+
+      {tab === 'plays' ? <PlayByPlay game={data} away={away} home={home} colors={colors} /> : <>
 
       <section className="match-podium" aria-label="Best players of the game">
         <h2>Best players of the game</h2>
@@ -208,6 +214,7 @@ export function Game({ id }: { id: string }) {
       <GameCourt game={data} away={away} home={home} colors={colors} />
 
       {[away, home].map((t, i) => <BoxTable key={t.nba_team_id} team={t} players={data.players.filter((p) => p.nba_team_id === t.nba_team_id)} everyone={data.players} color={colors[i]} />)}
+      </>}
     </div>
   );
 }

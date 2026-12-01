@@ -5,10 +5,15 @@ Signing in claims the browser's conversations for the account. Only the owner ca
 """
 
 import json
+import re
 
 from sqlalchemy import text
 
+from app.core.scope import CURRENT_SEASON
+
 TITLE_LENGTH, KEEP_SOURCE_TEXT, HISTORY_TURNS = 80, 900, 4
+MEMORY_TURNS = 8  # turns whose memos the next question is read with (conversation.KEEP_TURNS)
+BEFORE_TEXT, BEFORE_ROWS = 600, 6  # how much of the last answer a follow-up is read with
 
 
 def _owner_sql(user_id: int | None) -> str:
@@ -42,10 +47,43 @@ def get_chat(db, user_id: int | None, visitor: str | None, chat_id: str) -> list
     return [dict(r) for r in found]
 
 
-def history(db, user_id: int | None, visitor: str | None, chat_id: str) -> list[str]:
-    """The last questions of the conversation as the system understood them, oldest first, for follow-ups."""
+def history(db, user_id: int | None, visitor: str | None, chat_id: str) -> tuple[list[str], str | None]:
+    """The last questions of the conversation as the system understood them, oldest first, and the last answer in
+    short (answer_before), for follow-ups."""
+    questions, before, _ = context(db, user_id, visitor, chat_id)
+    return questions, before
+
+
+def context(db, user_id: int | None, visitor: str | None, chat_id: str) -> tuple[list[str], str | None, list[dict]]:
+    """history(), and the memos of the last turns (conversation.py): what each turn was about, for the next question."""
     turns = get_chat(db, user_id, visitor, chat_id) or []
-    return [(t["answer"].get("understood") or t["question"]) for t in turns[-HISTORY_TURNS:]]
+    questions = [(t["answer"].get("understood") or t["question"]) for t in turns[-HISTORY_TURNS:]]
+    return questions, (answer_before(turns[-1]["answer"]) if turns else None), [memo_of(t) for t in turns[-MEMORY_TURNS:]]
+
+
+def memo_of(turn: dict) -> dict:
+    """A turn's memo; turns kept before memos existed get a short one from the answer they kept."""
+    answer = turn.get("answer") or {}
+    if isinstance(answer.get("memo"), dict):
+        return answer["memo"]
+    season = answer.get("season") or {}
+    return {"question": turn["question"], "understood": answer.get("understood") or turn["question"], "answer": (answer.get("answer") or "")[:400],
+            "provider": answer.get("provider", ""), "season": season.get("season") or CURRENT_SEASON, "kind": season.get("kind") or "regular",
+            "players": [], "teams": [], "named_players": [], "named_teams": [], "rows": [], "game": None, "where": [], "stat": "", "counted": "", "day": None}
+
+
+def answer_before(answer: dict) -> str | None:
+    """The last answer as the reader of the next question sees it: its text without the [n] marks, and the first rows
+    of its table, which hold the names, opponents, days and quarters a follow-up can point at ("those 53 points")."""
+    said = re.sub(r"\s?\[\d+\]", "", answer.get("answer") or "").strip()
+    if not said or answer.get("provider") in ("declined", "clarify"):
+        return None
+    out = said[:BEFORE_TEXT] + ("…" if len(said) > BEFORE_TEXT else "")
+    table = answer.get("table") or {}
+    if table.get("rows"):
+        rows = "; ".join(" | ".join(str(v) for v in row) for row in table["rows"][:BEFORE_ROWS])
+        out += f" Table ({' | '.join(table.get('columns', []))}): {rows}."
+    return out
 
 
 def append(db, user_id: int | None, visitor: str | None, chat_id: str, question: str, answer: dict) -> bool:

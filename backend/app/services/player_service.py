@@ -153,9 +153,40 @@ def get_player_game_logs(db: Session, player_id: int):
     return db.execute(sql, {"player_id": player_id}).mappings().all()
 
 
-def get_player_totals(db: Session):
-    """Summed box scores and advanced rates per player for the scope's season and kind of games."""
+PART_SUMS = ["gp", "minutes", "points", "fgm", "fga", "tpm", "tpa", "ftm", "fta", "reb", "ast", "tov", "plus_minus"]
+TOTAL_PARTS = {"clutch": "clutch", "q4": "q4"}  # the parts every page gets as columns (clutch_points, q4_points ...)
+
+
+def _part_columns(db: Session) -> tuple[str, str]:
+    """The select list and join that add clutch time and fourth quarters to the totals; nulls before
+    scripts/ingest_season.py parts has run (the table does not exist, or holds nothing for the scope)."""
     s = scope()
+    table = s.table("player_part_stats")
+    nulls = ", ".join(f"null::int as {prefix}_{c}" for prefix in TOTAL_PARTS for c in PART_SUMS)
+    if not db.execute(text("select to_regclass(:t) is not null"), {"t": f"public.{table}"}).scalar():
+        return nulls, ""
+    columns = ", ".join(f"max({c}) filter (where part = '{part}') as {prefix}_{c}" for prefix, part in TOTAL_PARTS.items() for c in PART_SUMS)
+    return ", ".join(f"parts.{prefix}_{c}" for prefix in TOTAL_PARTS for c in PART_SUMS), (
+        f"left join (select player_id, {columns} from {table} where {s.where()} group by player_id) parts on parts.player_id = box.player_id")
+
+
+def get_player_parts(db: Session, player_id: int) -> list[dict]:
+    """One player's season totals in every part of the game (quarters, halves, overtime, clutch time); empty before
+    the parts step has run for the scope."""
+    s = scope()
+    table = s.table("player_part_stats")
+    if not db.execute(text("select to_regclass(:t) is not null"), {"t": f"public.{table}"}).scalar():
+        return []
+    return [dict(r) for r in db.execute(text(
+        f"select part, gp, won, lost, minutes, points, fgm, fga, tpm, tpa, ftm, fta, oreb, dreb, reb, ast, stl, blk, tov, pf, plus_minus from {table} where player_id = :p and {s.where()}"
+    ), {"p": player_id}).mappings()]
+
+
+def get_player_totals(db: Session):
+    """Summed box scores and advanced rates per player for the scope's season and kind of games, with clutch time
+    and fourth quarters (NBA.com's splits) when they are loaded."""
+    s = scope()
+    parts_select, parts_join = _part_columns(db)
     sql = text(
         f"""
         with box as (
@@ -173,9 +204,11 @@ def get_player_totals(db: Session):
         )
         select box.*, a.season_age, a.off_rating, a.def_rating, a.net_rating, a.ast_pct * 100 as ast_pct, a.ast_to,
                a.oreb_pct * 100 as oreb_pct, a.dreb_pct * 100 as dreb_pct, a.efg_pct * 100 as efg_pct, a.usg_pct * 100 as usg_pct,
-               a.pace, a.pie * 100 as pie, a.defended_fga, a.defended_fg_pct * 100 as defended_fg_pct, a.defended_fg_diff * 100 as defended_fg_diff
+               a.pace, a.pie * 100 as pie, a.defended_fga, a.defended_fg_pct * 100 as defended_fg_pct, a.defended_fg_diff * 100 as defended_fg_diff,
+               {parts_select}
         from box
         left join {s.table("player_advanced_stats")} a on a.player_id = box.player_id and {s.where("a")}
+        {parts_join}
         """
     )
     return db.execute(sql).mappings().all()

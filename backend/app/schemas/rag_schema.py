@@ -15,6 +15,16 @@ class AskRequest(BaseModel):
     reader: Literal["llm", "rules"] | None = None  # None: the default (the language model when a key is set)
     chat_id: str | None = Field(default=None, pattern=UUID)  # the conversation this question belongs to: kept, and read for follow-ups
     visitor: str | None = Field(default=None, pattern=UUID)  # a random number kept by the browser, not a person
+    # A question of the used test sets, asked from the Scout page's library: answered as the evaluation answers it
+    # (2024-25 regular season only, the single-season reader, no earlier questions), and never logged.
+    test_mode: bool = False
+
+
+class GradeRequest(BaseModel):
+    set: str = Field(max_length=20)
+    id: int
+    answer: str = Field(max_length=20000)
+    provider: str = Field(max_length=40)
 
 
 class AnswerFeedback(BaseModel):
@@ -80,3 +90,5 @@ class AskResponse(BaseModel):
     confidence: float = 0.0  # 0-1, how sure the system is; 0 when it declined or asked back
     signals: dict = {}  # what the confidence was made from
     season: dict | None = None  # the season and kind of games the answer counts: {season, kind, label}
+    thinking: list[dict] = []  # streamed answers: the steps the system took, [{text, detail}]
+    follow_ups: list[str] = []  # questions about the game the answer named, written out in full (rag_service.follow_ups)

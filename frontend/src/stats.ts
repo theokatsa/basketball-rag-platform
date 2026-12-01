@@ -1,6 +1,6 @@
 import type { PlayerDirectoryRow, PlayerTotals } from './types';
 
-export type StatGroup = 'Scoring' | 'Shooting' | 'Playmaking' | 'Rebounding' | 'Defense' | 'Impact' | 'Other';
+export type StatGroup = 'Scoring' | 'Shooting' | 'Playmaking' | 'Rebounding' | 'Defense' | 'Impact' | 'Clutch' | 'Other';
 export type StatDef = {
   key: string; label: string; short: string; group: StatGroup; digits: number; suffix?: string; lowerIsBetter?: boolean; signed?: boolean;
   /** Minimum season attempts for the number to mean something. */
@@ -11,8 +11,8 @@ export type StatDef = {
   total?: (t: PlayerTotals) => number | string;
 };
 
-type TotalKey = { [K in keyof PlayerTotals]: PlayerTotals[K] extends number ? K : never }[keyof PlayerTotals];
-type RateKey = { [K in keyof PlayerTotals]: null extends PlayerTotals[K] ? K : never }[keyof PlayerTotals];
+type TotalKey = { [K in keyof PlayerTotals]-?: PlayerTotals[K] extends number ? K : never }[keyof PlayerTotals];
+type RateKey = { [K in keyof PlayerTotals]-?: null extends PlayerTotals[K] ? K : never }[keyof PlayerTotals];
 const perGame = (key: 'points' | 'rebounds' | 'assists' | 'steals' | 'blocks' | 'turnovers' | 'minutes') => (p: PlayerDirectoryRow) => p[key];
 const each = (key: TotalKey) => (_: PlayerDirectoryRow, t?: PlayerTotals) => (t?.games_played ? t[key] / t.games_played : null);
 const rate = (key: RateKey) => (_: PlayerDirectoryRow, t?: PlayerTotals) => t?.[key] ?? null;
@@ -24,6 +24,9 @@ export function production(t?: PlayerTotals): number | null {
   if (!t?.games_played) return null;
   return (t.points + 0.4 * t.field_goals_made - 0.7 * t.field_goals_attempted - 0.4 * (t.free_throws_attempted - t.free_throws_made) + 0.7 * t.oreb + 0.3 * t.dreb + t.steals + 0.7 * t.assists + 0.7 * t.blocks - 0.4 * t.pf - t.turnovers) / t.games_played;
 }
+/** A part of the game per game played in that part; null before NBA.com's splits are loaded. */
+const perPart = (value: number | null | undefined, games: number | null | undefined) => (value != null && games ? value / games : null);
+const CLUTCH_GAMES: [(t: PlayerTotals) => number, number] = [(t) => t.clutch_gp ?? 0, 20];
 const FGA: [(t: PlayerTotals) => number, number] = [(t) => t.field_goals_attempted, 200];
 const MINUTES: [(t: PlayerTotals) => number, number] = [(t) => t.minutes, 500];
 
@@ -64,11 +67,21 @@ export const STATS: StatDef[] = [
   { key: 'games_played', label: 'Games', short: 'GP', group: 'Other', digits: 0, get: (p) => p.games_played, total: sum('games_played') },
   { key: 'minutes', label: 'Minutes', short: 'MIN', group: 'Other', digits: 1, get: perGame('minutes'), total: sum('minutes') },
   { key: 'age', label: 'Age that season', short: 'AGE', group: 'Other', digits: 0, get: (p, t) => t?.season_age ?? p.age },
+  // Clutch time: the last 5 minutes of the 4th quarter or overtime with the score within 5 (NBA.com). Per game means per
+  // game with clutch time played. Empty until scripts/ingest_season.py parts has loaded NBA.com's splits.
+  { key: 'clutch_points', label: 'Clutch points', short: 'CL PTS', group: 'Clutch', digits: 1, attempts: CLUTCH_GAMES, unit: 'clutch games', get: (_, t) => perPart(t?.clutch_points, t?.clutch_gp), total: (t) => t.clutch_points ?? '–' },
+  { key: 'clutch_fg', label: 'Clutch field goal', short: 'CL FG%', group: 'Clutch', digits: 1, suffix: '%', attempts: [(t) => t.clutch_fga ?? 0, 40], unit: 'clutch shots',
+    get: (_, t) => (t?.clutch_fga ? (100 * (t.clutch_fgm ?? 0)) / t.clutch_fga : null), total: (t) => (t.clutch_fga != null ? `${t.clutch_fgm}/${t.clutch_fga}` : '–') },
+  { key: 'clutch_ts', label: 'Clutch true shooting', short: 'CL TS%', group: 'Clutch', digits: 1, suffix: '%', attempts: [(t) => t.clutch_fga ?? 0, 40], unit: 'clutch shots',
+    get: (_, t) => { const att = (t?.clutch_fga ?? 0) + 0.44 * (t?.clutch_fta ?? 0); return t && att ? ((t.clutch_points ?? 0) / (2 * att)) * 100 : null; } },
+  { key: 'clutch_plus_minus', label: 'Clutch plus/minus', short: 'CL +/−', group: 'Clutch', digits: 1, signed: true, attempts: CLUTCH_GAMES, unit: 'clutch games', get: (_, t) => perPart(t?.clutch_plus_minus, t?.clutch_gp), total: (t) => t.clutch_plus_minus ?? '–' },
+  { key: 'clutch_minutes', label: 'Clutch minutes', short: 'CL MIN', group: 'Clutch', digits: 0, get: (_, t) => t?.clutch_minutes ?? null },
+  { key: 'q4_points', label: 'Fourth-quarter points', short: 'Q4 PTS', group: 'Clutch', digits: 1, get: (_, t) => perPart(t?.q4_points, t?.q4_gp), total: (t) => t.q4_points ?? '–' },
 ];
 const index = new Map(STATS.map((s) => [s.key, s]));
 export const statByKey = (key: string) => index.get(key) ?? STATS[0];
 export const formatStat = (s: StatDef, v: number | null) => (v == null ? '–' : `${s.signed && v > 0 ? '+' : ''}${v.toFixed(s.digits)}${s.suffix ?? ''}`);
-export const STAT_GROUPS: StatGroup[] = ['Scoring', 'Shooting', 'Playmaking', 'Rebounding', 'Defense', 'Impact'];
+export const STAT_GROUPS: StatGroup[] = ['Scoring', 'Shooting', 'Playmaking', 'Rebounding', 'Defense', 'Impact', 'Clutch'];
 /**
  * How long the chosen season is against an 82-game regular season: 1 there, about 0.3 in the playoffs
  * (the most games anyone played), 0.02 in the play-in. Minimums written for a regular season (games,

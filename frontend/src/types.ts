@@ -18,7 +18,14 @@ export type View = 'games' | 'game' | 'login' | 'account' | 'home' | 'players' |
 /** One line of the filter builder: this statistic is at least / at most this value. */
 export type FilterRule = { id: number; stat: string; op: 'min' | 'max'; value: number };
 
-export type PlayerTotals = { player_id: number; games_played: number; minutes: number; points: number; rebounds: number; assists: number; steals: number; blocks: number; turnovers: number; field_goals_made: number; field_goals_attempted: number; three_pointers_made: number; three_pointers_attempted: number; free_throws_made: number; free_throws_attempted: number; plus_minus: number; oreb: number; dreb: number; pf: number; double_doubles: number; triple_doubles: number; season_age: number | null; off_rating: number | null; def_rating: number | null; net_rating: number | null; ast_pct: number | null; ast_to: number | null; oreb_pct: number | null; dreb_pct: number | null; efg_pct: number | null; usg_pct: number | null; pace: number | null; pie: number | null; defended_fga: number | null; defended_fg_pct: number | null; defended_fg_diff: number | null };
+export type PlayerTotals = { player_id: number; games_played: number; minutes: number; points: number; rebounds: number; assists: number; steals: number; blocks: number; turnovers: number; field_goals_made: number; field_goals_attempted: number; three_pointers_made: number; three_pointers_attempted: number; free_throws_made: number; free_throws_attempted: number; plus_minus: number; oreb: number; dreb: number; pf: number; double_doubles: number; triple_doubles: number; season_age: number | null; off_rating: number | null; def_rating: number | null; net_rating: number | null; ast_pct: number | null; ast_to: number | null; oreb_pct: number | null; dreb_pct: number | null; efg_pct: number | null; usg_pct: number | null; pace: number | null; pie: number | null; defended_fga: number | null; defended_fg_pct: number | null; defended_fg_diff: number | null } & PartTotals;
+/** Clutch time (last 5 minutes of the 4th quarter or overtime, score within 5) and 4th quarters, from NBA.com's splits; null until loaded. */
+type PartSum = 'gp' | 'minutes' | 'points' | 'fgm' | 'fga' | 'tpm' | 'tpa' | 'ftm' | 'fta' | 'reb' | 'ast' | 'tov' | 'plus_minus';
+export type PartTotals = { [K in `clutch_${PartSum}` | `q4_${PartSum}`]?: number | null };
+/** One part of the game for one player (GET /players/{id}/parts). */
+export type PartStat = { part: string; gp: number; won: number; lost: number; minutes: number; points: number; fgm: number; fga: number; tpm: number; tpa: number; ftm: number; fta: number; oreb: number; dreb: number; reb: number; ast: number; stl: number; blk: number; tov: number; pf: number; plus_minus: number };
+/** One part of the game for a team (GET /teams/{id}/parts): per game, and the rank of the difference. */
+export type TeamPart = { part: string; games: number; won: number; lost: number; points: number; allowed: number; margin: number; rank: number; teams: number };
 export type ZoneRow = { zone: string; attempts: number; made: number };
 export type PlayerZoneRow = ZoneRow & { player_id: number };
 export type TeamZoneRow = ZoneRow & { team_id: number };
@@ -31,6 +38,19 @@ export type BoxLine = { minutes: number; points: number; fgm: number; fga: numbe
 export type TeamBox = BoxLine & { nba_team_id: number; opponent_points: number; is_home: boolean; won: boolean; abbreviation: string; full_name: string; game_date: string };
 export type PlayerBox = BoxLine & { player_id: number; nba_player_id: number; full_name: string; nba_team_id: number; plus_minus: number; game_score: number };
 export type GameShot = { player_id: number; nba_team_id: number; period: number; minutes_remaining: number; seconds_remaining: number; shot_type: string; action_type: string; shot_distance: number; loc_x: number; loc_y: number; shot_made: boolean };
+/** GET /games/{id}/play-by-play: NBA.com's events, parsed (backend/app/services/play_by_play.py). score is [away, home] after the event. */
+export type PbpPerson = { player_id: number; nba_player_id: number; name: string };
+export type PbpEvent = {
+  n: number; period: number; clock: string; seconds: number; text: string; subtype: string | null; score: [number, number];
+  kind: 'shot' | 'free_throw' | 'rebound' | 'steal' | 'block' | 'turnover' | 'foul' | 'substitution' | 'timeout' | 'jump_ball' | 'violation' | 'period' | 'other';
+  team: number | null; side: 'away' | 'home' | null; player_id: number | null; nba_player_id: number | null; name: string | null;
+  made?: boolean; value?: number; distance?: number; x?: number; y?: number; assist?: PbpPerson | null;
+  offensive?: boolean; team_rebound?: boolean; personal?: boolean; also?: PbpPerson | null; sub_in?: PbpPerson | null;
+};
+export type PlayByPlayData = {
+  game_id: string; events: PbpEvent[]; unresolved_names: number;
+  check: { numbers: number; agree: number; differences: { player_id: number; name: string; field: string; play_by_play: number; box_score: number }[] };
+};
 export type GameDetail = { game_id: string; teams: TeamBox[]; players: PlayerBox[]; shots: GameShot[]; periods: { nba_team_id: number; period: number; points: number }[] };
 export type TeamSide = { points: number; off_rating: number; possessions: number; fg_pct: number; three_pct: number; ft_pct: number; efg: number; ts: number; tov_pct: number; ft_rate: number; three_rate: number; oreb_pct: number; reb: number; ast: number; stl: number; blk: number; tov: number; tpm: number; tpa: number; pf: number };
 export type TeamResult = { game_id: string; date: string; opponent_id: number; home: boolean; won: boolean; points: number; opponent_points: number };

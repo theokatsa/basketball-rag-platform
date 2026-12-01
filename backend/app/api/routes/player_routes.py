@@ -7,6 +7,7 @@ from app.db import get_db
 from app.schemas.player_directory_schema import PlayerDirectoryRowResponse
 from app.schemas.player_game_log_schema import (
     BestGameResponse,
+    PartStatResponse,
     PlayerGameLogResponse,
     PlayerTotalsResponse,
 )
@@ -20,6 +21,7 @@ from app.services.player_service import (
     get_player_by_id,
     get_players_directory,
     get_player_game_logs,
+    get_player_parts,
     get_player_profile,
     get_player_season_stats,
     get_player_shots,
@@ -86,6 +88,14 @@ def read_player_game_logs(player_id: int, db: Session = Depends(get_db)):
             status_code=status.HTTP_404_NOT_FOUND, detail="Player not found"
         )
     return get_player_game_logs(db, player_id)
+
+
+@router.get("/players/{player_id}/parts", response_model=list[PartStatResponse])
+def read_player_parts(player_id: int, db: Session = Depends(get_db)):
+    """Season totals by quarter, half, overtime and clutch time; empty until scripts/ingest_season.py parts has run."""
+    if not get_player_by_id(db, player_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Player not found")
+    return get_player_parts(db, player_id)
 
 
 @router.get("/players/{player_id}/shots", response_model=list[ShotChartResponse])

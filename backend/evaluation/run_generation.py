@@ -35,6 +35,7 @@ from app.services import rag_service  # noqa: E402
 from app.services.query_embedding_service import warm_up  # noqa: E402
 from evaluation.run_external import SETS, grade  # noqa: E402
 
+rag_service.OPENROUTER_API_KEY = OPENROUTER_API_KEY  # run_external switches the writer off when imported; this script measures it
 SAMPLE = 40
 
 

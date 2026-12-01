@@ -12,7 +12,7 @@ import { BackIcon } from '../components/Icons';
 import { Pagination, usePaged } from '../components/Pagination';
 import { formatStat, statByKey, minGames } from '../stats';
 import { teamColor, teamVars } from '../teamColors';
-import type { TeamSide, TeamSummary, TeamZoneRow } from '../types';
+import type { TeamPart, TeamSide, TeamSummary, TeamZoneRow } from '../types';
 import { useApi } from '../useApi';
 import { usePersisted } from '../usePersisted';
 import { formatDate, rankLabel } from '../utils';
@@ -170,7 +170,35 @@ const PROFILE: [string, string[]][] = [
   ['Offense', ['off', 'efg', 'tov', 'orb', 'ftr', 'three', 'rate3', 'ast']],
   ['Defense', ['def', 'defg', 'dtov', 'dorb', 'dftr', 'stl', 'blk', 'oppg']],
 ];
-const ROSTER = ['minutes', 'points', 'rebounds', 'assists', 'steals', 'blocks', 'ts', 'three', 'usage', 'net_rating'];
+const ROSTER = ['minutes', 'points', 'rebounds', 'assists', 'steals', 'blocks', 'ts', 'three', 'usage', 'net_rating', 'clutch_points'];
+
+const PART_LABEL: Record<string, string> = { q1: '1st quarter', q2: '2nd quarter', q3: '3rd quarter', q4: '4th quarter', overtime: 'Overtime', first_half: '1st half', second_half: '2nd half', clutch: 'Clutch time', last_2_minutes: 'Last 2 min, close' };
+
+/** Points scored and allowed by quarter, half and overtime (every game's line score), and clutch time once loaded. */
+function TeamParts({ id }: { id: number }) {
+  const { data, error } = useApi<TeamPart[]>(`/teams/${id}/parts`);
+  if (error || (data && !data.length)) return null;
+  const widest = Math.max(1, ...(data ?? []).map((p) => Math.abs(p.margin)));
+  const clutch = data?.find((p) => p.part === 'clutch');
+  return (
+    <section className="panel parts-panel">
+      <div className="panel-header"><div><h2>By quarter{clutch ? ' and in the clutch' : ''}</h2><p>Points scored and allowed per game, the difference and its rank among {data?.[0]?.teams ?? 30} teams.{clutch ? ' Clutch time: the last 5 minutes of the 4th quarter or overtime with the score within 5 (NBA.com).' : ' Clutch time appears once NBA.com’s splits are loaded.'}</p></div></div>
+      {!data ? <Loading height="14rem" /> : (
+        <div className="part-rows">
+          {data.map((p) => (
+            <div key={p.part} className={p.part === 'clutch' || p.part === 'last_2_minutes' ? 'parts-clutch' : undefined}>
+              <span>{PART_LABEL[p.part] ?? p.part}<small>{p.part === 'overtime' || p.part === 'clutch' || p.part === 'last_2_minutes' ? `${p.games} games, ${p.won}-${p.lost}` : ''}</small></span>
+              <b>{p.points.toFixed(1)}<small> – {p.allowed.toFixed(1)}</small></b>
+              <i className="diverging"><em className={p.margin >= 0 ? 'up' : 'down'} style={{ width: `${(50 * Math.abs(p.margin)) / widest}%`, [p.margin >= 0 ? 'left' : 'right']: '50%' }} /></i>
+              <strong className={p.margin >= 0 ? 'up' : 'down'}>{p.margin > 0 ? '+' : ''}{p.margin.toFixed(1)}</strong>
+              <small>{rankLabel(p.rank)}</small>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
 
 type Targets = { needs: { label: string; z: number }[]; targets: { player_id: number; score: number; reasons: string[] }[] };
 
@@ -301,6 +329,7 @@ export function Team({ id }: { id: number }) {
         <BarTrend label="Margin" signed tone="result" points={team.results.map((g) => ({ key: g.game_id, value: g.points - g.opponent_points, won: g.won, title: `${g.home ? 'vs' : 'at'} ${byTeam.get(g.opponent_id)?.name ?? ''}`, note: `${formatDate(g.date)}, ${g.points}–${g.opponent_points}` }))} onPick={openGame} height={240} color={teamColor(id).glow} />
         <p className="radar-note">Biggest win: {best.points}–{best.opponent_points} {best.home ? 'vs' : 'at'} {byTeam.get(best.opponent_id)?.nickname}. Biggest loss: {worst.points}–{worst.opponent_points} {worst.home ? 'vs' : 'at'} {byTeam.get(worst.opponent_id)?.nickname}.</p>
       </section>
+      <TeamParts id={id} />
       <div className="two-col">
         {PROFILE.map(([title, keys]) => (
           <section className="panel" key={title}>

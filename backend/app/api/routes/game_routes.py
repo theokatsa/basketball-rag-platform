@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.services import history_service, recommend_service, team_style
-from app.services import form_service, game_service, insight_service, shot_service
+from app.services import form_service, game_service, insight_service, play_by_play, shot_service
 
 router = APIRouter()
 
@@ -22,10 +22,45 @@ def read_game(game_id: str, db: Session = Depends(get_db)):
     return game
 
 
+@router.get("/games/{game_id}/play-by-play")
+def read_play_by_play(game_id: str, db: Session = Depends(get_db)):
+    """Every event of the game (NBA.com's play-by-play), with players' lines added up from it and checked
+    against the box score. Fetched from NBA.com the first time, then read from data/pbp/."""
+    game = game_service.get_game(db, game_id)
+    if game is None:
+        raise HTTPException(404, "Game not found")
+    try:
+        return play_by_play.parse(play_by_play.raw(game_id), game)
+    except play_by_play.NotAvailable as error:
+        raise HTTPException(503, f"{error} Try again in a minute.") from error
+
+
 @router.get("/teams/{team_id}/seasons")
 def read_team_seasons(team_id: int, db: Session = Depends(get_db)):
     """Every season of a team: regular season, play-in and playoffs, with the round reached."""
     return game_service.team_seasons(db, team_id)
+
+
+@router.get("/teams/{team_id}/parts")
+def read_team_parts(team_id: int, db: Session = Depends(get_db)):
+    """The team by part of the game: points scored and allowed per game, the difference and its rank among the
+    teams. Quarters, halves and overtime from every game's line score; clutch time once NBA.com's splits are loaded."""
+    from app.services import game_parts
+    from app.services.question_reader import Query as Slice
+
+    out = []
+    for part in ("q1", "q2", "q3", "q4", "first_half", "second_half", "overtime", "clutch", "last_2_minutes"):
+        try:
+            frame = game_parts.team_frame(db, part, Slice(text=""))
+        except ValueError:  # clutch time not loaded for this season
+            continue
+        if team_id not in frame.index:
+            continue
+        margin = frame["margin"] / frame["gp"]
+        r = frame.loc[team_id]
+        out.append({"part": part, "games": int(r.gp), "won": int(r.won), "lost": int(r.gp - r.won), "points": float(r.points / r.gp), "allowed": float(r.a_points / r.gp),
+                    "margin": float(margin[team_id]), "rank": int((margin > margin[team_id]).sum()) + 1, "teams": int(len(frame))})
+    return out
 
 
 @router.get("/playoffs/bracket")

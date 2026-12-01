@@ -149,13 +149,14 @@ def _starters(db, ids, allowed, quality, limit) -> list[dict]:
     return out
 
 
-def team_needs(db, team_id: int) -> dict[str, float]:
-    """Minutes-weighted skills of a squad against the average squad, in standard deviations of teams."""
+def team_needs(db, team_id: int, without: set[int] | None = None) -> dict[str, float]:
+    """Minutes-weighted skills of a squad against the average squad, in standard deviations of teams.
+    without: players left out of this team's squad (one who is leaving)."""
     folk = data.people(db)
     profiles = load_profiles(db)
     squads: dict[int, list[dict]] = {}
     for p, row in folk.iterrows():
-        if p in profiles and row.team == row.team:
+        if p in profiles and row.team == row.team and not (without and p in without and int(row.team) == team_id):
             squads.setdefault(int(row.team), []).append(profiles[p])
     means = {t: {k: float(np.average([p["z"][k] for p in squad], weights=[p["mins"] for p in squad])) for k in SKILLS} for t, squad in squads.items()}
     if team_id not in means:
@@ -196,3 +197,64 @@ def team_targets(db, team_id: int, limit: int = 8, max_age: int | None = None, p
             break
     ranked = sorted(needs.items(), key=lambda kv: kv[1])
     return {"needs": [{"label": SKILLS[k], "z": float(v)} for k, v in ranked], "targets": picked}
+
+
+# ------------------------------------------------------------------ replacing a player
+# "Who could the Lakers sign to play next to Luka Dončić and do what LeBron James does, now that he is leaving?"
+# Three things, each measured, then weighed (a judgement, written down in docs part 27):
+#   like      plays like the player who leaves: the learned similarity (style_model), over his seasons
+#   level     is as good: the overall score (insight_service), so a player who only looks alike does not win
+#   fit       fits next to the partners: covers their weaker skills without needing the same ball (player_fit's rule)
+REPLACE_WEIGHTS = {"like": 0.45, "level": 0.35, "fit": 0.20}
+REPLACE_GAMES, REPLACE_MINUTES = 30, 20
+
+
+def _fit_next_to(partner: dict, p: dict) -> float:
+    """player_fit's rule without the candidate's own quality (counted apart, as level)."""
+    needs = partner["z"]
+    fills = sum(max(0, -needs[k]) * p["z"][k] for k in SKILLS if k != "scoring") / 3
+    overlap = 14 * max(0, (partner["usg_pct"] or 0.2) + (p["usg_pct"] or 0.2) - 0.50)
+    same = 0.9 if main_position(partner) == main_position(p) else 0
+    spacing = 0.35 * p["z"]["spacing"] if needs["spacing"] < 0 else 0
+    return fills + spacing - overlap - same
+
+
+def _z(values: np.ndarray) -> np.ndarray:
+    return (values - values.mean()) / (values.std() or 1)
+
+
+def replacement(db, team_id: int | None, leaving_id: int, partner_ids: list[int], limit: int = 6, max_age: int | None = None) -> dict | None:
+    """Players elsewhere who could take over the role of `leaving_id`, next to `partner_ids`, on `team_id`."""
+    profiles, folk = load_profiles(db), data.people(db)
+    ids, vectors = matrix(db)
+    place = {p: n for n, p in enumerate(ids)}
+    gone = profiles.get(leaving_id)
+    if gone is None or leaving_id not in place:
+        return None
+    team_id = team_id or gone["nba_team_id"]
+    partners = [profiles[p] for p in partner_ids if p in profiles and p != leaving_id]
+    likeness = similarity(np.sqrt(((vectors - vectors[place[leaving_id]]) ** 2).sum(axis=1)))
+    pool = [p for p in profiles.values()
+            if p["player_id"] in place and p["player_id"] in folk.index and p["player_id"] != leaving_id and p["player_id"] not in partner_ids
+            and folk.at[p["player_id"], "team"] != team_id and p["games"] >= REPLACE_GAMES and p["mpg"] >= REPLACE_MINUTES
+            and (max_age is None or (folk.at[p["player_id"], "age"] or 99) <= max_age)]
+    if not pool:
+        return None
+    like = np.array([likeness[place[p["player_id"]]] for p in pool])
+    level = np.array([min(p["score"], gone["score"]) for p in pool], dtype=float)  # better than him is no extra credit
+    fit = np.array([np.mean([_fit_next_to(q, p) for q in partners]) for p in pool]) if partners else np.zeros(len(pool))
+    total = REPLACE_WEIGHTS["like"] * _z(like) + REPLACE_WEIGHTS["level"] * _z(level) + (REPLACE_WEIGHTS["fit"] * _z(fit) if partners else 0)
+    order = np.argsort(-total)[:limit]
+    before, after = team_needs(db, team_id), team_needs(db, team_id, {leaving_id})
+    lost = sorted((k for k in SKILLS if before.get(k, 0) - after.get(k, 0) > 0.15), key=lambda k: after[k] - before[k])[:3] if before else []
+    picked = []
+    for n in order:
+        p = pool[n]
+        shared = [t["label"].lower().removeprefix("shots: ") for t in explain(db, leaving_id, p["player_id"], "seasons")["alike"] if t["high"]][:3]
+        covers = sorted({SKILLS[k] for q in partners for k in SKILLS if k != "scoring" and q["z"][k] < -0.25 and p["z"][k] > 0.5})[:3]
+        picked.append({"player_id": p["player_id"], "like": float(like[n]), "score": int(p["score"]), "fit": float(fit[n]), "fit_rank": int((fit > fit[n]).sum()) + 1, "shared": shared, "covers": covers,
+                       "usage": float((p["usg_pct"] or 0) * 100)})
+    own_fit = float(np.mean([_fit_next_to(q, gone) for q in partners])) if partners else None
+    return {"team_id": team_id, "leaving": {"player_id": leaving_id, "score": int(gone["score"]), "fit": own_fit}, "partners": [q["player_id"] for q in partners],
+            "lost": [SKILLS[k] for k in lost], "candidates": picked, "pool": len(pool),
+            "fit_rank": None if own_fit is None else int((fit > own_fit).sum()) + 1}  # where he himself would stand among the candidates

@@ -76,6 +76,35 @@ def features(box: pd.DataFrame, shots: pd.DataFrame) -> pd.DataFrame:
     return out[NAMES].astype(float)
 
 
+# Clutch time (2026-11-30), counted game by game from the play-by-play (clutch_pbp.py). Tried as extra features in
+# training/train_similarity_seasons.py --clutch; they are part of the model only if the next-season test improves.
+CLUTCH_FEATURES: dict[str, tuple[str, str]] = {
+    "clutch_trust": ("Clutch", "Share of his team's clutch minutes on the court"), "clutch_usage": ("Clutch", "Share of the team's clutch plays he finishes"),
+    "clutch_ts": ("Clutch", "Clutch true shooting (adjusted)"), "clutch_ast": ("Clutch", "Clutch assists against own plays"),
+}
+CLUTCH_NAMES = list(CLUTCH_FEATURES)
+
+
+def clutch_features(games: pd.DataFrame, clutch: pd.DataFrame, index: pd.Index) -> pd.DataFrame:
+    """games: player_id, game_id of the games counted; clutch: clutch_pbp rows of those games (any superset).
+    Each share is pulled toward the league's, the more so the less clutch time a player had."""
+    game_seconds = clutch.groupby("game_id").game_seconds.max()
+    available = games.assign(s=games.game_id.map(game_seconds).fillna(0)).groupby("player_id").s.sum().reindex(index).fillna(0)
+    mine = clutch.merge(games[["player_id", "game_id"]], on=["player_id", "game_id"])
+    c = mine.groupby("player_id")[["seconds", "points", "fga", "fta", "tov", "ast", "team_plays"]].sum().reindex(index).fillna(0)
+    plays = c.fga + 0.44 * c.fta + c.tov
+    tsa = c.fga + 0.44 * c.fta
+    league_trust = c.seconds.sum() / max(available.sum(), 1)
+    league_usage = plays.sum() / max(c.team_plays.sum(), 1)
+    league_ts = c.points.sum() / max(tsa.sum(), 1)
+    out = pd.DataFrame(index=index)
+    out["clutch_trust"] = (c.seconds + 600 * league_trust) / (available + 600)  # 10 minutes of clutch time as the prior
+    out["clutch_usage"] = (plays + 10 * league_usage) / (c.team_plays + 10)
+    out["clutch_ts"] = (c.points + 15 * league_ts) / (2 * (tsa + 15))
+    out["clutch_ast"] = (c.ast + 2) / (c.ast + plays + 8)
+    return out[CLUTCH_NAMES].astype(float)
+
+
 def qualified(box: pd.DataFrame) -> pd.Series:
     return (box.gp >= MIN_GAMES) & (box.minutes / box.gp >= MIN_MINUTES) & (box.fga >= MIN_SHOTS)
 

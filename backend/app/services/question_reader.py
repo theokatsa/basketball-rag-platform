@@ -24,7 +24,9 @@ MOST = r"most|highest|best|top|leading|leads?|leaders?|leader|greatest|biggest|l
 LEAST = r"fewest|lowest|least|smallest|fewer|lower|less|min(?:imum)?|short(?:est|er)|young(?:est|er)|light(?:est|er)|slow(?:est|er)"
 WORST = r"worst|weakest|poorest|worse|bad(?:ly)?"
 SUPERLATIVE = rf"{MOST}|{LEAST}|{WORST}|who (?:has|had|made|scored|took|grabbed|dunked|leads?|led)"
-SINGLE = r"(?:in|for) (?:a|one|any|his|their) (?:single )?game|single[- ]game|season[- ]?(?:high|best|low)s?|career[- ]high|best (?:game|performance|night)s?|(?:highest|biggest|top)[- ]scoring game|game[- ]high|one night"
+SINGLE = (r"(?:in|for) (?:a|one|any|his|their) (?:single |playoff |regular[- ]season |road |home |play-?in |finals |nba )?game|single[- ]game|season[- ]?(?:high|best|low)s?|career[- ]high"
+          r"|best (?:game|performance|night)s?|(?:highest|biggest|top)[- ]scoring game|game[- ]high|one night|(?:in a |in one )?(?:losing|winning) effort|in a (?:loss|win|defeat|victory)")
+MINIMUM_WORDS = re.compile(r"\b(?:at (?:the )?least|at most|no (?:less|fewer|more) than|not (?:the )?least)\b", re.I)  # not a direction: "best with at least 200 attempts"
 TOTAL = r"total(?:s|led)?|in all|altogether|overall|combined|whole season|entire season"
 AVERAGE = r"per game|averag\w*|a game|a night|ppg|rpg|apg|mpg|on average"
 TOP = 8
@@ -52,6 +54,7 @@ class Query:
     won: bool | None = None
     months: set[int] | None = None
     day: tuple[int, int] | None = None  # month, day
+    dates: list = field(default_factory=list)  # whole days (pd.Timestamp): the games of one day, or one game (StatQuery.dates)
     last: int | None = None
     first: int | None = None
     overtime: bool = False
@@ -63,11 +66,23 @@ class Query:
     thresholds: list[tuple[str, str, float]] = field(default_factory=list)  # ("reb", ">=", 10)
     percents: list[tuple[str, str, float]] = field(default_factory=list)  # ("three_point_pct", ">=", 40)
     limits: list[tuple[str, float]] = field(default_factory=list)  # on the first statistic: (">", 10)
+    min_attempts: int | None = None  # "with at least 200 attempts": replaces the statistic's usual minimum
     low: str = ""  # the question without names
+    # Read on the live site only (several seasons, 2026-12-01; when.py, live_facts.py): stretches of the season,
+    # rest, playoff rounds, the opponents' group and situations inside games ("when trailing at halftime").
+    live: bool = False
+    start: pd.Timestamp | None = None
+    end: pd.Timestamp | None = None
+    rest: int | None = None  # days of rest before the game: 0 is the second night of a back-to-back
+    round: int | None = None  # playoff round, 4 the Finals
+    opp_ids: frozenset[int] | None = None  # only games against these teams (a conference, teams over .500, playoff teams)
+    keep: frozenset[str] | None = None  # only these "game_id:team" pairs (a situation in the game, a teammate in or out)
+    with_players: list[tuple[dict, bool]] = field(default_factory=list)  # (player, True: games he played / False: games he missed)
 
     @property
     def sliced(self) -> bool:
-        return bool(self.opponents or self.home is not None or self.won is not None or self.months or self.day or self.last or self.first)
+        return bool(self.opponents or self.home is not None or self.won is not None or self.months or self.day or self.dates or self.last or self.first
+                    or self.start is not None or self.end is not None or self.rest is not None or self.round or self.opp_ids is not None or self.keep is not None)
 
 
 @dataclass
@@ -124,6 +139,12 @@ def _blank(text: str, word: str) -> str:
     return re.sub(rf"(?<!\w){re.escape(word)}(?!\w)", " " * len(word), text, flags=re.I)
 
 
+def _live() -> bool:
+    """Several seasons: the live site. An evaluation pins one season and reads questions as before."""
+    from app.core.scope import chat_seasons
+    return len(chat_seasons()[0]) > 1
+
+
 def parse(question: str, db) -> Query:
     teams = data.team_list(db)
     records = teams.to_dict("records")
@@ -134,13 +155,24 @@ def parse(question: str, db) -> Query:
             named.append({"nba_team_id": t["nba_team_id"], "full_name": t["full_name"]})
             rest = _blank(rest, t["abbreviation"])
     q = Query(question, players=find_players(rest, folk))
+    q.live = _live()
+    if q.live:
+        _read_with_without(q, rest)
     low = rest
-    for p in q.players:  # names must not be read as statistics: "Trae Young" is not an age
+    for p in q.players + [p for p, _ in q.with_players]:  # names must not be read as statistics: "Trae Young" is not an age
         for word in p["full_name"].split():
             low = _blank(_blank(low, word), normalize_name(word))
     q.low = low
     _place_teams(q, question, named, teams)
-    _read_slice(q)
+    _read_slice(q, dates=not q.live)
+    if q.live:
+        _read_time(q, db)
+        _read_opponent_group(q, db)
+        _read_situations(q, db)
+        low = q.low
+    q.min_attempts = _stated_attempts(q)
+    if q.min_attempts:
+        low = q.low = re.sub(r"\b(?:with\s+)?(?:at least|a minimum of|minimum(?: of)?|more than|over)\s+\d+\s+(?:\w+\s+){0,2}(?:attempts|tries|shots)\b", lambda m: " " * len(m.group()), low, flags=re.I)
     q.roles = [r for r, words in ROLES.items() if has(words, low)]
     if has(BIG_MEN, low):
         q.roles = ["Center", "Forward"]
@@ -167,6 +199,7 @@ def parse(question: str, db) -> Query:
     q.percents = [t for t in find_thresholds(low)[0] if t[0].endswith("_pct")]
     q.thresholds = [] if q.percents and not re.search(rf"\d+\+?[- ]?(?:or more )?(?:{_STAT})\b", low, re.I) else game_thresholds(low)
     q.metrics = find_metrics(low, PLAYER_METRICS)
+    q.low = MINIMUM_WORDS.sub(lambda m: " " * len(m.group()), q.low)  # every number is read: "at least" must not be read as "least"
     return q
 
 
@@ -240,23 +273,29 @@ def _place_teams(q: Query, question: str, named: list[dict], teams: pd.DataFrame
         q.teams, q.roster = [], []
 
 
-def _read_slice(q: Query) -> None:
+def _read_slice(q: Query, dates: bool = True) -> None:
+    """dates: read months and days here; the live site reads them with when.py instead (_read_time)."""
     low = q.low
     home, away = has(r"at home|home games?|home records?|home court|hosted|when hosting", low), has(r"on the road|away(?: from home)?|road (?:games?|records?)|visiting", low)
+    if q.live:  # "the longest home winning streak", "road wins"
+        home = home or has(r"home (?:winning |losing |win |loss )?streaks?|home wins|home losses|home stands?", low)
+        away = away or has(r"road (?:winning |losing |win |loss )?streaks?|road wins|road losses|road trips?", low)
     if home and not away:
         q.home = True
         q.scope.append("at home")
     elif away and not has(r"home", low.lower().replace("away from home", "")):
         q.home = False
         q.scope.append("on the road")
-    if has(r"(?:in|during) wins|when (?:\w+ ){0,5}(?:win|wins|won)|winning games|in victories", low):
+    if has(r"(?:in|during) (?:a )?(?:wins|win(?! shares)|victor(?:y|ies))|when (?:\w+ ){0,5}(?:win|wins|won)|winning games|winning efforts?", low):
         q.won = True
         q.scope.append("in wins")
-    elif has(r"(?:in|during) loss(?:es)?|when (?:\w+ ){0,5}(?:lose|loses|lost)|losing games|in defeats", low):
+    elif has(r"(?:in|during) (?:a )?(?:loss(?:es)?|defeats?)|when (?:\w+ ){0,5}(?:lose|loses|lost)|losing games|(?:in a )?losing efforts?|in defeat", low):
         q.won = False
         q.scope.append("in losses")
     names = "|".join(MONTHS)
-    if m := re.search(rf"\b(after|since|before|until|through)\s+({names})\b", low, re.I):
+    if not dates:
+        pass
+    elif m := re.search(rf"\b(after|since|before|until|through)\s+({names})\b", low, re.I):
         at, word = SEASON_MONTHS.index(MONTHS[m[2].lower()]), m[1].lower()
         q.months = set(SEASON_MONTHS[at + (word == "after"):] if word in ("after", "since") else SEASON_MONTHS[: at + (word in ("until", "through"))])
         q.scope.append(f"{word} {m[2].title()}")
@@ -285,6 +324,152 @@ def _read_slice(q: Query) -> None:
         q.scope.append("against the " + " and ".join(t["full_name"] for t in q.opponents))
 
 
+def _stated_attempts(q: Query) -> int | None:
+    """"with at least 200 attempts", "minimum 100 shots": a minimum the question states for the statistic's attempts."""
+    if m := re.search(r"\b(?:at least|a minimum of|minimum(?: of)?|more than|over)\s+(\d+)\s+(?:\w+\s+){0,2}(?:attempts|tries|shots)\b", q.low, re.I):
+        return int(m[1]) + (1 if re.match(r"(?:more than|over)", m.group(), re.I) else 0)
+    return None
+
+
+# ------------------------------------------------------------------ the live site's readings (2026-12-01)
+
+def _blank_span(text: str, start: int, end: int) -> str:
+    return text[:start] + " " * (end - start) + text[end:]
+
+
+_GONE = r"out|sitting(?: out)?|sat(?: out)?|was out|is out|missing|missed|injured|resting|rested|did not play|didn'?t play|not playing|on the bench|in street clothes"
+
+
+def _read_with_without(q: Query, text: str) -> None:
+    """"the Lakers' record without LeBron", "how do the Bucks do when Giannis sits", "with Tatum in the lineup": a
+    teammate in or out of the game is a slice of games, not the subject of the question."""
+    plain = normalize_name(text)
+    for p in list(q.players):
+        words = [w for w in normalize_name(p["full_name"]).split() if len(w) > 2]
+        name = rf"(?:{'|'.join(re.escape(w) for w in words)})(?:\s+(?:{'|'.join(re.escape(w) for w in words)}))*"
+        if re.search(rf"\b(?:without|with no|minus|sans)\s+(?:\w+\s+)?{name}\b|\b{name}\s+(?:{_GONE})\b|\bwhen\s+{name}\s+(?:sits|sat|is out|was out|misses|missed|doesn'?t play|didn'?t play|did not play|rests|rested|is injured|was injured)\b", plain):
+            q.with_players.append((p, False))
+        elif re.search(rf"\b(?:with|when)\s+{name}\s+(?:plays|played|is playing|in the lineup|on the court|on the floor|healthy|available)\b|\bin games\s+{name}\s+(?:played|plays)\b", plain):
+            q.with_players.append((p, True))
+    taken = {p["player_id"] for p, _ in q.with_players}
+    q.players = [p for p in q.players if p["player_id"] not in taken]
+
+
+def _regular_days(db) -> pd.Series:
+    """The game days of the scope's regular season (for the All-Star break, opening night and the last week)."""
+    from app.core.scope import Scope, scope, use_scope
+    if scope().regular:
+        return data.team_games(db)["game_date"]
+    with use_scope(Scope(scope().season, "regular")):
+        return data.team_games(db)["game_date"]
+
+
+def _read_time(q: Query, db) -> None:
+    from app.core.scope import scope
+    from app.services import when
+    found = when.read(q.low, data.season_name(db), _regular_days(db))
+    for start, end in found.spans:
+        q.low = _blank_span(q.low, start, end)
+    if not found:
+        return
+    if found.days:
+        q.dates = sorted({*q.dates, *found.days})
+    if found.months:
+        q.months = set(found.months)
+    q.start, q.end, q.rest = found.start, found.end, found.rest
+    words = list(found.words)
+    if found.round and not scope().regular:
+        q.round = found.round
+    elif found.round:
+        words = [w for w in words if w not in when.ROUND_WORDS.values()]
+    q.scope += words
+
+
+OPPONENT_GROUPS = [
+    ("conference", re.compile(r"\b(?:against|vs\.?|versus|facing|over|beating)\s+(?:the\s+)?(?:teams?\s+(?:from|in|of)\s+the\s+)?(east|west)(?:ern)?(?:\s+conference)?(?:\s+(?:teams|opponents|clubs|squads|sides))?\b", re.I)),
+    ("winning", re.compile(r"\b(?:against|vs\.?|versus|facing|over|beating)\s+(?:the\s+)?(?:teams?\s+(?:that (?:are|were|finished) )?(?:over|above|at or above|better than)\s*\.?500|winning teams|good teams|(?:top|elite|better|strong) teams|teams with (?:a )?winning records?|teams with (?:a )?records? (?:over|above) \.?500)\b", re.I)),
+    ("losing", re.compile(r"\b(?:against|vs\.?|versus|facing|over|beating)\s+(?:the\s+)?(?:teams?\s+(?:that (?:are|were|finished) )?(?:under|below|worse than)\s*\.?500|losing teams|bad teams|(?:weak|bottom|worse) teams|sub[- ]?\.?500 teams|teams with (?:a )?losing records?)\b", re.I)),
+    ("playoff", re.compile(r"\b(?:against|vs\.?|versus|facing|over|beating)\s+(?:the\s+)?(?:playoff teams|teams that made the playoffs|postseason teams)\b", re.I)),
+]
+
+
+def _read_opponent_group(q: Query, db) -> None:
+    """"against the West", "against teams over .500", "against playoff teams": the opponents' group, from the season's
+    standings (the regular season of the scope's season)."""
+    from app.core.scope import Scope, scope, use_scope
+    teams = data.team_list(db)
+    for kind, pattern in OPPONENT_GROUPS:
+        m = pattern.search(q.low)
+        if not m:
+            continue
+        if kind == "conference":
+            side = "East" if m[1].lower().startswith("east") else "West"
+            ids, words = teams.index[teams["conference"] == side], f"against the {side}ern Conference"
+        elif kind == "playoff":
+            try:
+                with use_scope(Scope(scope().season, "playoffs")):
+                    ids = data.team_games(db)["team"].unique()
+            except Exception:  # noqa: BLE001 - no playoffs held for the season
+                continue
+            words = f"against {scope().season} playoff teams"
+        else:
+            with use_scope(Scope(scope().season, "regular")):
+                record = sum_teams(db, Query(""))
+            share = record["won"] / record["gp"]
+            ids = record.index[share > 0.5] if kind == "winning" else record.index[share < 0.5]
+            words = f"against teams {'over' if kind == 'winning' else 'under'} .500 (final {scope().season} regular season)"
+        q.opp_ids = frozenset(int(i) for i in ids)
+        q.scope.append(words)
+        q.low = _blank_span(q.low, m.start(), m.end())
+        return
+
+
+SITUATIONS = [
+    (r"\b(?:when|while|if|after)?\s*(?:trailing|down|behind|losing)\s+(?:at|going into|entering|heading into)\s+(?:the\s+)?(?:half(?:time)?|intermission|the break)\b", "half", "trail", "when trailing at halftime"),
+    (r"\b(?:when|while|if|after)?\s*(?:leading|up|ahead|winning)\s+(?:at|going into|entering|heading into)\s+(?:the\s+)?(?:half(?:time)?|intermission|the break)\b", "half", "lead", "when leading at halftime"),
+    (r"\btied\s+(?:at|going into)\s+(?:the\s+)?half(?:time)?\b", "half", "tied", "when tied at halftime"),
+    (r"\b(?:when|while|if)?\s*(?:trailing|down|behind|losing)\s+(?:after|through|going into|entering|heading into)\s+(?:three quarters|3 quarters|the third(?: quarter)?|the fourth(?: quarter)?)\b", "three", "trail", "when trailing after three quarters"),
+    (r"\b(?:when|while|if)?\s*(?:leading|up|ahead|winning)\s+(?:after|through|going into|entering|heading into)\s+(?:three quarters|3 quarters|the third(?: quarter)?|the fourth(?: quarter)?)\b", "three", "lead", "when leading after three quarters"),
+]
+
+
+def _read_situations(q: Query, db) -> None:
+    """A situation inside the games ("when trailing at halftime") or a teammate in or out: the pairs of game and team it keeps."""
+    keep = None
+    games = data.team_games(db)
+    for words, part, side, said in SITUATIONS:
+        m = re.search(words, q.low, re.I)
+        if not m:
+            continue
+        columns = ["q1", "q2"] if part == "half" else ["q1", "q2", "q3"]
+        if not all(c in games for c in columns):
+            break
+        own, other = games[columns].sum(axis=1), games[[f"a_{c}" for c in columns]].sum(axis=1)
+        hit = own < other if side == "trail" else own > other if side == "lead" else own == other
+        keep = set(games.loc[hit, "game_id"].astype(str) + ":" + games.loc[hit, "team"].astype(str))
+        q.scope.append(said)
+        q.low = _blank_span(q.low, m.start(), m.end())
+        break
+    if q.with_players:
+        box = data.box_scores(db)
+        people = data.people(db)
+        for p, played in q.with_players:
+            own = box[box.player_id == p["player_id"]]
+            team = int(own["team"].mode().iloc[0]) if len(own) else int(people.at[p["player_id"], "team"]) if p["player_id"] in people.index and people.at[p["player_id"], "team"] == people.at[p["player_id"], "team"] else None
+            if team is None:
+                continue
+            if not q.teams and not q.roster and not q.players:
+                q.teams = [{"nba_team_id": team, "full_name": data.team_list(db).at[team, "full_name"]}]
+            team_games = games[games.team == team]
+            his = set(own.loc[own.team == team, "game_id"].astype(str))
+            chosen = team_games[team_games.game_id.astype(str).isin(his) == played]
+            pairs = set(chosen.game_id.astype(str) + ":" + chosen.team.astype(str))
+            keep = pairs if keep is None else keep & pairs
+            q.scope.append(f"{'with' if played else 'without'} {p['full_name']}")
+    if keep is not None:
+        q.keep = frozenset(keep)
+
+
 # ------------------------------------------------------------------ slices and sums
 
 def slice_games(frame: pd.DataFrame, q: Query, group: str) -> pd.DataFrame:
@@ -298,6 +483,20 @@ def slice_games(frame: pd.DataFrame, q: Query, group: str) -> pd.DataFrame:
         frame = frame[frame.game_date.dt.month.isin(q.months)]
     if q.day:
         frame = frame[(frame.game_date.dt.month == q.day[0]) & (frame.game_date.dt.day == q.day[1])]
+    if q.dates:
+        frame = frame[frame.game_date.dt.normalize().isin(q.dates)]
+    if q.start is not None:
+        frame = frame[frame.game_date >= q.start]
+    if q.end is not None:
+        frame = frame[frame.game_date < q.end + pd.Timedelta(days=1)]
+    if q.rest is not None and "rest" in frame:
+        frame = frame[frame["rest"] == q.rest]
+    if q.round:
+        frame = frame[frame.game_id.astype(str).str[7] == str(q.round)]
+    if q.opp_ids is not None:
+        frame = frame[frame.opp.isin(q.opp_ids)]
+    if q.keep is not None:
+        frame = frame[(frame.game_id.astype(str) + ":" + frame.team.astype(int).astype(str)).isin(q.keep)]
     if q.last:  # rows are in date order
         frame = frame.groupby(group).tail(q.last)
     if q.first:
@@ -307,10 +506,15 @@ def slice_games(frame: pd.DataFrame, q: Query, group: str) -> pd.DataFrame:
 
 def sum_players(db, q: Query) -> pd.DataFrame:
     frame = slice_games(data.box_scores(db), q, "player_id")
+    if q.live and q.roster:  # live site: a team's players are counted in the games they played for it (a traded player too)
+        frame = frame[frame.team.isin(ids_of(q.roster))]
     columns = [*data.SUMS, "plus_minus", "game_score", "double_doubles", "triple_doubles"]
     sums = frame.groupby("player_id")[columns].sum().astype(float)
     sums["gp"] = frame.groupby("player_id").size()
-    return sums.join(data.people(db).drop(columns=["points", "gp", "player_id"]), how="inner")
+    sums = sums.join(data.people(db).drop(columns=["points", "gp", "player_id"]), how="inner")
+    if q.live and len(sums):  # the team he played for in these games, not the one he finished the season with
+        sums["team"] = frame.groupby("player_id")["team"].last().reindex(sums.index).fillna(sums["team"])
+    return sums
 
 
 def sum_teams(db, q: Query) -> pd.DataFrame:
@@ -341,9 +545,13 @@ def eligible(sums: pd.DataFrame, metric: Metric | None, q: Query, strict: bool =
     if not strict or metric is None or not len(sums):
         return out
     part = min(1.0, sums.gp.max() / 82)  # a slice of the season needs a slice of the attempts
+    if q.live and has(r"led the league|leads? the league|league leaders?|(?:scoring|rebounding|assists?) (?:title|champion)", q.low) and metric.total is not None:
+        # "Who led the league in scoring?": the league's own rule for statistical leaders, 70% of the games (58 of 82)
+        out = out[out.gp >= max(1, round(58 * part))]
     if metric.need:
         column, least = metric.need
-        out = out[out[column] >= least * part]
+        stated = q.min_attempts is not None and column in ("tpa", "fta", "fga", "defended_fga")
+        out = out[out[column] >= (q.min_attempts if stated else least * part)]
     elif metric.key not in ("height", "weight", "age", "experience", "double_doubles", "triple_doubles", "games"):
         out = out[(out.gp >= max(1, round(20 * part))) & (out.minutes / out.gp >= 12)]
     return out

@@ -134,7 +134,7 @@ TEAM_METRICS = [
     _team("net_rating", "Net rating", r"net[- ]?(?:rating|rtg)", lambda a: 100 * a.points / own_poss(a) - 100 * a.a_points / opp_poss(a), signed=True),
     _team("off_rating", "Offensive rating", r"offen[cs]ive rating|ortg|offen[cs]es?\b|offensive(?:ly)? (?:teams?|efficien\w*)|efficien\w*", lambda a: 100 * a.points / own_poss(a)),
     _team("pace", "Pace", r"\bpace\b|fast\w*|slow\w*|tempo|possessions", lambda a: 48 * (own_poss(a) + opp_poss(a)) / 2 / (a.minutes / 5)),
-    _team("margin", "Point difference per game", r"point (?:difference|differential)|average margin|\bmov\b", per_game("margin"), signed=True, total=total("margin")),
+    _team("margin", "Point difference per game", r"point (?:difference|differential)|average margin|\bmov\b", per_game("margin"), signed=True, total=total("margin"), unit="point difference"),
     _team("ts", "True shooting", r"true[- ]?shooting(?: percentage| %)?", lambda a: 100 * a.points / (2 * (a.fga + 0.44 * a.fta)), suffix="%"),
     _team("efg", "Effective FG%", r"effective (?:field goal|fg|shooting)(?: percentage| %)?|\befg%?", lambda a: 100 * (a.fgm + 0.5 * a.tpm) / a.fga, suffix="%"),
     _team("tov_pct", "Turnover %", r"turnover (?:rate|percentage|%)", lambda a: 100 * a.tov / own_poss(a), suffix="%", lower=True),

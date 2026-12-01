@@ -112,7 +112,7 @@ def quarter(q: Query) -> tuple[list[str], str] | None:
     if m := re.search(r"\b(first|1st|second|2nd|third|3rd|fourth|4th|last|final)[- ](?:quarter|period)s?\b", q.low, re.I):
         n = ORDINALS[m[1].lower()]
         return [f"q{n}"], f"{['first', 'second', 'third', 'fourth'][n - 1]} quarter"
-    if m := re.search(r"\b(first|second)[- ]half\b(?! of the (?:season|year))", q.low, re.I):
+    if m := re.search(r"\b(first|second)[- ]half\b(?! of the (?:[\w-]+ )?(?:regular )?(?:season|year))", q.low, re.I):
         return (["q1", "q2"], "first half") if m[1].lower() == "first" else (["q3", "q4"], "second half")
     return None
 
@@ -179,12 +179,18 @@ def team_top(db, q: Query, metric: Metric) -> Fact | None:
     as_total = metric.total is not None and metric.key != "wins" and wants_total(q, metric)
     if as_total:
         values = metric.total(sums).astype(float)
+    # A slice of the season on the live site ("against teams over .500", "after the All-Star break"): teams played different
+    # numbers of such games, so the record is ranked by winning percentage, not by wins.
+    by_share = q.live and q.sliced and metric.key in ("wins", "losses") and len(sums) and not has(r"\bwon (?:the )?most|most (?:wins|victories|games)", q.low)
+    if by_share:
+        values = (sums.won / sums.gp).astype(float) if metric.key == "wins" else ((sums.gp - sums.won) / sums.gp).astype(float)
     order = pd.DataFrame({"v": values, "m": sums.margin.reindex(values.index)}).sort_values(["v", "m"], ascending=[not down, not down])
-    lines = [(sums.loc[i, "full_name"], f"{r.v:.0f}" if as_total else metric.show(r.v), int(i)) for i, r in order.head(TOP).iterrows()]
+    shown = (lambda i, v: f"{sums.loc[i, 'won']:.0f}-{sums.loc[i, 'gp'] - sums.loc[i, 'won']:.0f} ({100 * v:.1f}%)") if by_share else (lambda i, v: f"{v:.0f}" if as_total else metric.show(v))
+    lines = [(sums.loc[i, "full_name"], shown(i, r.v), int(i)) for i, r in order.head(TOP).iterrows()]
     best = sums.loc[lines[0][2]]
-    extra = f" ({best.won:.0f}-{best.gp - best.won:.0f})" if metric.key in ("wins", "losses") else f" ({best.close_wins:.0f} wins in {best.close_games:.0f})" if metric.key == "close" else ""
+    extra = "" if by_share else f" ({best.won:.0f}-{best.gp - best.won:.0f})" if metric.key in ("wins", "losses") else f" ({best.close_wins:.0f} wins in {best.close_games:.0f})" if metric.key == "close" else ""
     group = f" in the {q.conference}" if q.conference else ""
-    label = ("total " if as_total else "") + metric.label.lower()
+    label = "record" if by_share else ("total " if as_total else "") + metric.label.lower()
     return _team_fact(
         f"Teams by {label}{where_words(q)}{group}", f"{lines[0][0]}: {lines[0][1]} {label}{where_words(q)}{extra}, the {'highest' if down else 'lowest'}{group}. Next: {', '.join(f'{n} {v}' for n, v, _ in lines[1:])}.", "",
         [i for *_, i in lines], describe_plan(q, f"Teams ranked by {label}, {'highest' if down else 'lowest'} first"), {"columns": ["#", "Team", metric.label], "rows": [[k, n, v] for k, (n, v, _) in enumerate(lines, 1)]},
@@ -214,7 +220,8 @@ def streaks(db, q: Query) -> Fact | None:
     losing = bool(has(r"los\w+ streaks?|lost (?:the )?most in a row|straight loss\w*|consecutive loss\w*|losses in a row", q.low))
     teams = data.team_list(db)
     best = []
-    for team, games in data.team_games(db).groupby("team"):
+    frame = slice_games(data.team_games(db), q, "team") if q.live and q.sliced else data.team_games(db)  # "longest home winning streak"
+    for team, games in frame.groupby("team"):
         run, start, top = 0, None, (0, None, None)
         for r in games.itertuples():
             if r.won == losing:
@@ -231,13 +238,14 @@ def streaks(db, q: Query) -> Fact | None:
     best.sort(key=lambda b: -b[0])
     n, a, b, team, current = best[0]
     kind = "losing" if losing else "winning"
+    where = where_words(q) if q.live and q.sliced else ""  # "the longest winning streak at home"
     name = teams.loc[team, "full_name"]
     if q.teams:
         end = f" They ended the season on {abs(current)} straight {'wins' if current > 0 else 'losses'}." if abs(current) > 1 else ""
-        answer = f"The longest {kind} streak of the {name} was {n} game{'' if n == 1 else 's'}, from {day_of(a)} to {day_of(b)}.{end}"
+        answer = f"The longest {kind} streak{where} of the {name} was {n} game{'' if n == 1 else 's'}, from {day_of(a)} to {day_of(b)}.{end}"
     else:
-        answer = f"{name} had the longest {kind} streak: {n} games, from {day_of(a)} to {day_of(b)}. Next: " + ", ".join(f"{teams.loc[x[3], 'full_name']} {x[0]}" for x in best[1:6]) + "."
-    return _team_fact(f"Longest {kind} streak", answer, "", [team], describe_plan(q, f"Longest {kind} streak"))
+        answer = f"{name} had the longest {kind} streak{where}: {n} games, from {day_of(a)} to {day_of(b)}. Next: " + ", ".join(f"{teams.loc[x[3], 'full_name']} {x[0]}" for x in best[1:6]) + "."
+    return _team_fact(f"Longest {kind} streak{where}", answer, "", [team], describe_plan(q, f"Longest {kind} streak{where}"))
 
 
 def game_extremes(db, q: Query) -> Fact | None:
@@ -535,6 +543,51 @@ def targets(db, q: Query) -> Fact | None:
         f"Targets for the {team['full_name']}", f"Statistically, {lines[0]} would help the {team['full_name']} most. Next: {'; '.join(lines[1:])}.",
         (f"Weakest skills of the squad: {', '.join(weak)}. " if weak else "") + "Contracts and availability are not in the database.", f"team:{team['nba_team_id']}", [t["player_id"] for t in result["targets"]], [team["nba_team_id"]], plan=describe_plan(q, "Team needs against players elsewhere"),
     )
+
+
+def replacement_answer(db, q: Query, leaving: dict, partners: list[dict]) -> Fact | None:
+    """Who could take over a player's role next to others: "who could the Lakers sign to play next to Luka Dončić and
+    have LeBron James's influence, now that he is leaving?" (recommend_service.replacement)."""
+    from app.services.recommend_service import REPLACE_WEIGHTS, replacement
+    from app.services.query_planner import find_teams
+    # The rule reader drops teams when players are named ("Jokic on the Nuggets" is about Jokic); here the team is the buyer.
+    named = q.teams or q.roster or find_teams(q.text, data.team_list(db).to_dict("records"))[0]
+    team = named[0] if named else None
+    result = replacement(db, team["nba_team_id"] if team else None, leaving["player_id"], ids_of(partners), 6, q.max_age)
+    if not result or not result["candidates"]:
+        return None
+    folk, teams = data.people(db), data.team_list(db)
+    team_name = teams.at[result["team_id"], "full_name"] if result["team_id"] in teams.index else "his team"
+    who, next_to = leaving["full_name"], " and ".join(p["full_name"] for p in partners)
+
+    def club(pid):
+        t = folk.at[pid, "team"]
+        return teams.at[int(t), "abbreviation"] if t == t and int(t) in teams.index else "no team"
+
+    def line(c):
+        name = folk.at[c["player_id"], "full_name"]
+        why = [f"plays like him {c['like']:.2f}", f"overall score {c['score']}"]
+        if c["shared"]:
+            why.append("alike in " + ", ".join(c["shared"]))
+        if c["covers"]:
+            why.append(f"covers {', '.join(c['covers'])}" + (f" for {next_to}" if next_to else ""))
+        return f"{name} ({club(c['player_id'])}; {'; '.join(why)})"
+
+    lines = [line(c) for c in result["candidates"]]
+    goal = f"take over {who}'s role" + (f" next to {next_to}" if next_to else "") + f" on the {team_name}"
+    answer = f"To {goal}, the closest match in the numbers is {lines[0]}. Next: {'; '.join(lines[1:])}."
+    left = result["leaving"]
+    detail = (f"Without {who} the {team_name} lose most in: {', '.join(result['lost'])}. " if result["lost"] else "") + \
+        f"{who}'s own overall score is {left['score']}" + (f"; on the fit measure he would rank {result['fit_rank']} of {result['pool']} next to {next_to}" if left["fit"] is not None else "") + ". " + \
+        f"Weighed: plays like him {REPLACE_WEIGHTS['like']:.0%}, his level {REPLACE_WEIGHTS['level']:.0%}" + (f", fit next to {next_to} {REPLACE_WEIGHTS['fit']:.0%}" if next_to else "") + \
+        " (plays like him: the learned similarity, 1 is identical and a typical pair of players is 0.10). Contracts, salaries, injuries and who is really available are not in the database."
+    columns = ["#", "Player", "Team", f"Plays like {who.split()[-1]}", "Overall score", *([f"Fit next to {partners[0]['full_name'].split()[-1]} (rank)"] if partners else [])]
+    table = {"columns": columns, "rows": [[k, folk.at[c["player_id"], "full_name"], club(c["player_id"]), f"{c['like']:.2f}", c["score"], *([f"{c['fit_rank']} of {result['pool']}"] if partners else [])]
+                                          for k, c in enumerate(result["candidates"], 1)]}
+    plan = describe_plan(q, f"Replacing {who}" + (f" next to {next_to}" if next_to else ""))
+    plan += [f"Leaving: {who}", *( [f"Next to: {next_to}"] if next_to else []), f"Candidates: {result['pool']} players not on the {team_name} (30+ games, 20+ minutes a game)"]
+    return Fact(f"Replacing {who}" + (f" next to {next_to}" if next_to else ""), answer, detail, f"team:{result['team_id']}",
+                [c["player_id"] for c in result["candidates"]], [result["team_id"]], table, plan)
 
 
 def teammate_fit(db, q: Query) -> Fact | None:

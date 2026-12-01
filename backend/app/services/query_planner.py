@@ -112,8 +112,16 @@ def has(pattern: str, value: str):
     return re.search(rf"\b(?:{pattern})\b", value, re.I)
 
 
+def _live() -> bool:
+    from app.core.scope import chat_seasons
+    return len(chat_seasons()[0]) > 1
+
+
 def base_name(full_name: str) -> str:
     return " ".join(w for w in normalize_name(full_name).split() if w not in SUFFIXES)
+
+
+LOWERCASE_NICKNAMES = {"lakers", "celtics", "knicks", "76ers", "mavericks", "timberwolves", "grizzlies", "pelicans", "raptors", "nuggets", "hornets", "clippers", "cavaliers", "trail blazers"}
 
 
 def find_teams(question: str, teams: list[dict]) -> tuple[list[dict], str]:
@@ -122,13 +130,27 @@ def find_teams(question: str, teams: list[dict]) -> tuple[list[dict], str]:
         question = re.sub(rf"\b{alias}\b", nickname, question, flags=re.I)
     found, left = [], question
     cities = [t["city"] for t in teams]
+    live = _live()
     for t in teams:
         names = [t["full_name"], t["nickname"]] + ([t["city"]] if cities.count(t["city"]) == 1 else [])
         for name in names:
-            # Nicknames such as Heat, Magic or Jazz are ordinary words unless capitalised.
-            if match := re.search(rf"\b{re.escape(name)}\b", left):
+            # Nicknames such as Heat, Magic or Jazz are ordinary words unless capitalised. Full names, cities of two
+            # words and nicknames that are no ordinary word ("lakers", "celtics") also count when written in lower case.
+            # On the live site an ordinary-word nickname in lower case counts where only a team fits: "for the heat", "against
+            # the magic", "did the jazz", "the heat's" (not "bring the heat", "stand the heat", "the magic number").
+            flags = 0
+            match = re.search(rf"\b{re.escape(name)}\b", left)
+            if not match and (" " in name or name.lower() in LOWERCASE_NICKNAMES):
+                flags = re.I
+                match = re.search(rf"\b{re.escape(name)}\b", left, flags)
+            if not match and live and name == t["nickname"]:
+                spot = re.search(rf"\b(?:for|against|vs\.?|versus|on|beat|beating|played|playing|facing|faced|over|did|do|does|were|are|was|is) the ({re.escape(name)})\b(?!\s+(?:number|check|touch|wave)\b)"
+                                 rf"|\bthe ({re.escape(name)})(?:'s|’s|'|’)|\bthe ({re.escape(name)}) (?:beat|won|win|lost|lose|record|play|played|scored?|roster|players)\b", left, re.I)
+                if spot:
+                    flags, match = re.I, spot
+            if match:
                 found.append((match.start(), t))
-                left = re.sub(rf"\b{re.escape(name)}\b", lambda m: " " * len(m.group()), left)
+                left = re.sub(rf"\b{re.escape(name)}\b", lambda m: " " * len(m.group()), left, flags=flags)
     found.sort(key=lambda item: item[0])
     unique = {t["nba_team_id"]: {"nba_team_id": t["nba_team_id"], "full_name": t["full_name"]} for _, t in found}
     return list(unique.values()), left
@@ -253,7 +275,12 @@ def make_plan(question: str, season: str, people: list[dict], teams: list[dict])
     if year := outside_season(question, season):
         plan.intent, plan.reason = "out_of_scope", f"The database covers {season} only, and the question is about {year}."
         return plan
-    if (topic := has(OTHER_TOPICS, question)) and not (not scope().regular and re.fullmatch(r"playoffs?|finals|championships?", topic.group(), re.I)):
+    checked = question
+    if _live():  # "after the All-Star break" is a stretch of the season (when.py), not an award
+        checked = re.sub(r"\b(?:before|after|since|post|pre|until|following|prior to)[- ](?:the )?all[- ]star(?: game| weekend| break)?\b|\ball[- ]star (?:break|weekend)\b"
+                         r"|\b(?:against|vs\.?|versus|facing|over|beating)\s+(?:the\s+)?(?:playoff teams|teams that made the playoffs|postseason teams)\b"
+                         r"|\bplayoff (?:spots?|race|picture|seeding|berths?|contenders?|positions?|hopes|chances)\b", " ", question, flags=re.I)
+    if (topic := has(OTHER_TOPICS, checked)) and not (not scope().regular and re.fullmatch(r"playoffs?|finals|championships?", topic.group(), re.I)):
         # Inside the playoffs (the scope a reader chose), "playoffs" and "finals" describe the games held.
         plan.intent, plan.reason = "out_of_scope", f"The database holds {season} regular season statistics and nothing about \"{topic.group()}\"."
         return plan

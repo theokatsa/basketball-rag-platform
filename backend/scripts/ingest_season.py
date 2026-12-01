@@ -5,8 +5,9 @@
     python scripts/ingest_season.py --season 2025-26 box advanced           only these steps
     python scripts/ingest_season.py --season 2025-26 --postseason           the play-in and the playoffs, into postseason_<table>
 
-Steps, in this order: (schema) stats rookies shots box logs periods advanced matchups pairs ("teams": team results only; "logs": the older games and
-player_game_logs tables, rebuilt from the box scores; "rookies": the NBA's rookie list for the season).
+Steps, in this order: (schema) stats rookies shots box logs periods parts advanced matchups pairs ("teams": team results only; "logs": the older games and
+player_game_logs tables, rebuilt from the box scores; "rookies": the NBA's rookie list for the season; "parts": season totals by quarter, half,
+overtime and clutch time, scripts/schema_parts.sql).
 Every step fetches the whole season and swaps that season's rows in one transaction (the database), or
 rewrites one file (local), so a step can be repeated after a failure and readers never see half a season.
 Players must already be in the players table (it holds every NBA player; scripts/ingest_players.py adds
@@ -33,8 +34,8 @@ from db_utils import engine  # noqa: E402
 
 TIMEOUT = 90
 MIN_MATCHUP_POSSESSIONS = 5
-STEPS = ["schema", "stats", "rookies", "shots", "box", "teams", "logs", "periods", "advanced", "matchups", "pairs"]
-DEFAULT = ["stats", "rookies", "shots", "box", "logs", "periods", "advanced", "matchups", "pairs"]  # "teams" is part of "box"; alone, it loads only team results
+STEPS = ["schema", "stats", "rookies", "shots", "box", "teams", "logs", "periods", "parts", "advanced", "matchups", "pairs"]
+DEFAULT = ["stats", "rookies", "shots", "box", "logs", "periods", "parts", "advanced", "matchups", "pairs"]  # "teams" is part of "box"; alone, it loads only team results
 
 
 def clean(value):
@@ -289,6 +290,52 @@ def ingest_periods(season: str, sink):
     sink.replace("team_period_scores", ["nba_game_id", "nba_team_id", "season", "period", "points", "fgm", "fga", "tpm", "tpa", "ftm", "fta", "reb", "ast", "tov"], rows)
 
 
+PART_COLUMNS = ["gp", "won", "lost", "minutes", "points", "fgm", "fga", "tpm", "tpa", "ftm", "fta", "oreb", "dreb", "reb", "ast", "stl", "blk", "tov", "pf", "plus_minus"]
+PART_KEYS = ["GP", "W", "L", "MIN", "PTS", "FGM", "FGA", "FG3M", "FG3A", "FTM", "FTA", "OREB", "DREB", "REB", "AST", "STL", "BLK", "TOV", "PF", "PLUS_MINUS"]
+# The parts of a game, as NBA.com's filters name them (scripts/schema_parts.sql says what each one is).
+PLAYER_PARTS = {"q1": {"period": 1}, "q2": {"period": 2}, "q3": {"period": 3}, "q4": {"period": 4},
+                "first_half": {"game_segment_nullable": "First Half"}, "second_half": {"game_segment_nullable": "Second Half"}, "overtime": {"game_segment_nullable": "Overtime"}}
+CLUTCH_PARTS = {"clutch": "Last 5 Minutes", "last_2_minutes": "Last 2 Minutes"}  # always with the score within 5 points
+
+
+def _part_values(r) -> tuple:
+    return tuple(number(r[k]) if k == "MIN" else whole(r[k]) for k in PART_KEYS)
+
+
+def ingest_parts(season: str, sink):
+    """Season totals by quarter, half, overtime and clutch time, for players and (clutch time) teams: about 11 calls.
+    Teams' quarters, halves and overtime need no call: team_period_scores holds them game by game."""
+    from nba_api.stats.endpoints import leaguedashplayerclutch, leaguedashplayerstats, leaguedashteamclutch
+
+    if isinstance(sink, Database):
+        with engine.begin() as conn:
+            conn.exec_driver_sql((Path(__file__).parent / "schema_parts.sql").read_text(encoding="utf-8"))
+    ids = player_ids()
+    players, teams, seen = [], [], []
+    for part, filters in PLAYER_PARTS.items():
+        frame = fetch(lambda: leaguedashplayerstats.LeagueDashPlayerStats(season=season, season_type_all_star=sink.kind, per_mode_detailed="Totals", timeout=TIMEOUT, **filters), f"players, {part}")
+        records = frame.to_dict("records")
+        seen += records
+        players += [(ids[r["PLAYER_ID"]], season, part, whole(r["TEAM_ID"]) or None, *_part_values(r)) for r in records if r["PLAYER_ID"] in ids]
+        print(f"  players {part}: {len(records)}", flush=True)
+        time.sleep(1)
+    for part, window in CLUTCH_PARTS.items():
+        frame = fetch(lambda: leaguedashplayerclutch.LeagueDashPlayerClutch(season=season, season_type_all_star=sink.kind, per_mode_detailed="Totals", clutch_time=window,
+                                                                          ahead_behind="Ahead or Behind", point_diff=5, timeout=TIMEOUT), f"players, {part}")
+        records = frame.to_dict("records")
+        seen += records
+        players += [(ids[r["PLAYER_ID"]], season, part, whole(r["TEAM_ID"]) or None, *_part_values(r)) for r in records if r["PLAYER_ID"] in ids]
+        print(f"  players {part}: {len(records)}", flush=True)
+        time.sleep(1)
+        frame = fetch(lambda: leaguedashteamclutch.LeagueDashTeamClutch(season=season, season_type_all_star=sink.kind, per_mode_detailed="Totals", clutch_time=window,
+                                                                      ahead_behind="Ahead or Behind", point_diff=5, timeout=TIMEOUT), f"teams, {part}")
+        teams += [(whole(r["TEAM_ID"]), season, part, *_part_values(r)) for r in frame.to_dict("records")]
+        time.sleep(1)
+    missing(seen, "PLAYER_ID", ids, "PLAYER_NAME")
+    sink.replace("player_part_stats", ["player_id", "season", "part", "nba_team_id", *PART_COLUMNS], players)
+    sink.replace("team_part_stats", ["nba_team_id", "season", "part", *PART_COLUMNS], teams)
+
+
 def ingest_advanced(season: str, sink):
     from nba_api.stats.endpoints import leaguedashplayerstats, leaguedashptdefend
 
@@ -440,7 +487,8 @@ def ingest_logs(season: str, sink):
     print(f"games: {len(games)} rows, player_game_logs: {len(rows)} rows for {season}", flush=True)
 
 
-RUN = {"schema": create_schema, "logs": ingest_logs, "stats": ingest_stats, "rookies": ingest_rookies, "shots": ingest_shots, "box": ingest_box, "teams": ingest_team_box, "periods": ingest_periods, "advanced": ingest_advanced, "matchups": ingest_matchups, "pairs": ingest_pairs}
+RUN = {"schema": create_schema, "logs": ingest_logs, "stats": ingest_stats, "rookies": ingest_rookies, "shots": ingest_shots, "box": ingest_box, "teams": ingest_team_box, "periods": ingest_periods, "parts": ingest_parts,
+       "advanced": ingest_advanced, "matchups": ingest_matchups, "pairs": ingest_pairs}
 
 
 def main():

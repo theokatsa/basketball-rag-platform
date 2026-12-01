@@ -360,6 +360,8 @@ python evaluation/run_facts.py --split dev --show    fact questions
 python scripts/simulate_users.py                     600 simulated users (--remove to delete them)
 python training/train_also_viewed.py                 compare methods, store also viewed lists
 python training/train_also_viewed.py --confirm 303   compare on a fresh simulation
+python scripts/build_plays.py                        the play-by-play index of part 29 (data/plays/)
+python evaluation/run_live.py                        the live site's development questions (part 29), no model called
 ```
 
 After train_similarity.py run scripts/build_rag_index.py. To use another embedding model set
@@ -491,7 +493,27 @@ readings were wrong.
 **Protocol.** The StatQuery contract was written before the fourth test set was collected (part 17).
 The prompt was written from the contract and tried on new questions of my own. The third set (part 14)
 has been seen, so it is now development data for this reader: its numbers will be reported as such.
-Results: to be filled in after the runs (they need a language model with credit).
+
+**Results on the third set (development data, 2026-11-30).** `run_external.py --set external --reader llm`,
+openai/gpt-4o-mini, prompt reader-1, the season pinned to 2024-25 as for every evaluation. The model's readings are
+kept in `evaluation/results/reader_cache.json`, so the run can be repeated exactly without the model.
+
+| | Word-matching reader (part 14) | Language-model reader |
+|---|---|---|
+| Answerable questions answered right | 20 of 91 (22%) | **40 of 91 (44%)** |
+| from the Hugging Face set | 5 of 35 (14%) | 25 of 35 (71%) |
+| from Stathead | 15 of 56 (27%) | 15 of 56 (27%) |
+| Questions that should be declined, declined | 38 of 137 (28%) | **118 of 137 (86%)** |
+| Median time per question | 1.0 s | 2.9 s |
+| Questions the model handed to the old reader (topic other) | - | 21 of 246 |
+
+The model reads ordinary wording well (the Hugging Face questions, written like a person asks), and it declines what
+the database does not hold: most of the gain is there. Stathead's questions do not improve: they are built from
+conditions the StatQuery cannot say (streaks, spans of games, "as a teenager", "in his first 100 games", a team's
+games in which one of its players did something). The model then fills in what it can and leaves the condition out,
+which gives a confident answer to an easier question; the remedy is in the contract (more fields), not in the
+prompt. Two of the 246 readings first failed for lack of credit; the run was repeated with the cache so that every
+question has a reading.
 
 ## 17. A fourth test set, from the web
 
@@ -532,7 +554,11 @@ rare. The page shows "the sources give these to someone else: …".
 every number in a source, no number given to the wrong owner, citations present and valid, whether the
 written answer is still right when the calculated sentence it was written from was right ("broke"),
 time, tokens and cost, and a sample sheet for a person to score (faithful, complete, clear, 0-2 each).
-Results: to be filled in after the runs.
+Results: not yet. The first run wrote no answers, because `run_generation.py` imported a helper from
+`run_external.py`, which switches the writer off on import (fixed). The second stopped for lack of credit: the
+writer asked for no maximum length, so OpenRouter reserved the model's whole output (16,384 tokens) for each answer
+and refused it on a low balance. Answers are now capped at 800 tokens (`llm_service.MAX_ANSWER_TOKENS`, far above
+the 150-300 an answer takes). To run once there is credit.
 
 ## 19. When to answer
 
@@ -556,7 +582,24 @@ The old reader on the third set (after seeing it):
 | 0.30 (everything it answered) | 81% | 89% |
 
 AURC 0.705. Its confidence hardly separates right from wrong: the old reader is confidently wrong on
-outside wording, which is what the language-model reader has to improve. Results for it: after the runs.
+outside wording, which is what the language-model reader has to improve.
+
+The language-model reader on the same set (development data):
+
+| Answer when confidence is at least | Coverage | Risk | Right | Wrong |
+|---|---|---|---|---|
+| 0.95 (both readers agree) | 5% | 73% | 3 | 8 |
+| 0.80 | 6% | 71% | 4 | 10 |
+| 0.60 (the readers disagree) | 31% | 49% | 36 | 35 |
+| 0.45 | 39% | 56% | 39 | 49 |
+
+AURC 0.209, against 0.705: most of the gain is that it declines far more of what it should. But the hand-set order is
+wrong at the top: **when both readers agree, the answer is wrong 8 times in 11.** The 11 show why. Both readers drop
+the same condition that the database does not hold ("on the player's birthday", "that didn't start the game", "as a
+teenager", "in a player's first 100 career games") and then calculate the same easier question, so they agree.
+Agreement catches a misreading; it cannot catch a condition both readers ignore. A signal is missing for that: the
+words of the question that no field of the query accounts for. The learned weights (`selective.py --fit`, fitted on
+this set) are to be reported on the fourth set, as planned.
 
 ## 20. Two pages for the defence
 
@@ -731,3 +774,453 @@ python training/train_similarity_seasons.py   learn the measure on every season;
 python scripts/build_style_vectors.py         store every season's vectors again (resizes the columns if needed)
 python -m unittest discover -s tests -t .
 ```
+
+## 24. Parts of the game, judgements and team advice (reader-4)
+
+On 2026-11-29 two kinds of questions were still failing on the live site. "Who scored the most points in 4th
+quarters this season?" was declined as "not recorded", or answered by the word reader with field goals only (or,
+for "clutch", with whole-game points per game: an answer to another question). "Who should the Lakers sign?" was
+declined as "not a statistic". Neither was a missing skill of the model. Its instructions told it to decline
+both. The data for players by quarter was also missing.
+
+**Nothing was fine-tuned.** "Training" here means teaching the reader new kinds of questions: a field in the
+contract, the rules in its prompt, and examples. The model still only fills in a query and never writes a number.
+
+### What changed
+
+| Piece | Change |
+| --- | --- |
+| Contract (`stat_query.py`) | `part`: game, q1-q4, first_half, second_half, overtime, clutch, last_2_minutes, any_quarter. Topic `opinion`. Both only in the multi-season schema. |
+| Data (`scripts/ingest_season.py parts`, `schema_parts.sql`) | `player_part_stats`: NBA.com's quarter, half, overtime and clutch splits, season totals (free throws included). `team_part_stats`: team clutch time. About 11 calls a season. |
+| Teams by quarter | Already in `team_period_scores`, game by game. Quarters, halves and overtime work with every game filter, and single quarters can be ranked ("most points in a quarter"). |
+| Calculation (`game_parts.py`, `query_executor.py`) | The part frames have the columns of the whole-game frames, so every statistic is calculated the same way. Made-shot minimums for percentages are scaled to the part's share of a season's field goals. Ratings and scores are refused for a part. |
+| Judgements (`opinion_service.py`, `OPINION_PROMPT`) | The numbers behind a view: season lines, the site's percentile scores, team record and ratings, the squad's strongest and weakest skills. The writer gives a view, cites every number and says what numbers cannot show. Confidence 0.5. |
+| Team advice | Topic `other`, answered by the existing team-needs model (`recommend_service.team_targets`). The word reader now also finds lower-case team names that are not ordinary words ("lakers", not "heat"). |
+| Honest failure | Clutch time, last 2 minutes and a player's overtime are declined with "not loaded yet" instead of being answered by the word reader, which would ignore the part. |
+
+Definitions follow NBA.com. Clutch time is the last 5 minutes of the fourth quarter or overtime with the score
+within 5 points; last_2_minutes is the same with 2 minutes. Per game means over the games played in that part.
+
+Still declined: award winners, the draft, contracts and salaries, injuries, character, news and rumours, and a
+player's numbers in one quarter of a single game (NBA.com's splits are season totals).
+
+### The evaluations are still unchanged
+
+The pinned single-season reader (reader-1) sees none of this. Its messages and schema were compared with the
+committed version and are identical. The word reader's exact quarter numbers are also used only on the live site,
+because the fourth test set was labelled when "a player's points by quarter" counted as not recorded. Run that set
+with the final reader, as planned.
+
+### Checked by hand, not evaluated
+
+About 15 questions of my own (none from a test set; the prompt's examples use other wording than the questions
+tested) were run through the live site. Two real errors were fixed. A clutch question fell back to whole-game
+points per game. "Are the Knicks a real contender?" was read as a judgement and declined anyway. These questions
+are development data. Player quarter and clutch questions can only be checked after the `parts` step has run.
+
+### Commands (backend/)
+
+```text
+python scripts/ingest_season.py --season 2025-26 parts              each season: 2023-24, 2024-25, 2025-26
+python scripts/ingest_season.py --season 2025-26 parts --postseason the play-in and the playoffs
+python -m unittest discover -s tests -t .                           tests/test_game_parts.py
+```
+
+## 25. The Scout page: the answer as it is made, and a question library
+
+**Streaming.** `POST /ask/stream` gives the same answer as `POST /ask`, as server-sent events while it is made.
+The page shows each step as "thinking": reading the question, the query the model filled (kind, measure, part of
+the game, season), the calculation, the sources found, the writing and the number check. Then it types out the
+answer as the model writes it. The steps are what the system really does (`rag_service._step`), not reasoning
+written after the fact, and they are kept with the conversation. Without a listener (the evaluations, `/ask`)
+nothing changes.
+
+**The season comes from the question.** The Scout chat has no season picker. A question that names no season is
+about the current one, as before (part 22). Every visit opens a new conversation, and the earlier ones stay in the
+list.
+
+**Question library and test mode.** Any premade question can be asked at any point of a chat: examples, and
+the 402 questions of the three used test sets (`app/services/test_library.py`). In test mode a question is answered
+exactly as the evaluation answers it: `scope.pin_request` gives that one request the 2024-25 regular season and
+reader-1, with no earlier questions. Then the answer is graded against its key with the rules of `run_facts.py`.
+Keys run on temporary views over a connection of their own (no pool), so the live site never sees them. Test
+questions are never written to the question log, which holds the questions of real people (part 15).
+The fourth set (`web_questions.py`) is **not** listed. Asking its questions one by one and fixing what fails would
+turn it into development data, and it is kept for the final run. A unit test checks that none of its questions
+is listed.
+
+**Clutch time on every page.** `/players/totals` carries clutch time and fourth quarters (`clutch_points`,
+`clutch_fgm`, ...; null until the `parts` step has run), so the shared statistics list (`frontend/src/stats.ts`, group
+"Clutch") offers clutch points, clutch FG%, clutch true shooting, clutch plus-minus, clutch minutes and
+fourth-quarter points in the player table, Top players, Stat Explorer, Compare and the team roster. Player pages
+get a "By quarter and in the clutch" panel; until the splits are loaded it shows field-goal points per quarter from
+the shot chart and says so. Team pages get points scored and allowed per quarter, half and overtime, ranked, from
+the line scores already held, and clutch time once loaded.
+
+## 26. Clutch time from the play-by-play, and whether it helps the similarity model
+
+**Why.** NBA.com publishes clutch numbers (the last 5 minutes of the fourth quarter or overtime, score within 5) as
+season totals only. The similarity model (parts 9 and 23) learns from two views of the same player, his odd and his
+even games, so a feature can only be tried if it can be counted game by game. The shot charts alone cannot do it:
+without the timing of free throws, 43% of the shots in the last 5 minutes have an unknown clutch status (part 24).
+
+**Counting it.** `app/services/clutch_pbp.py` reads each game's play-by-play (3,690 regular-season games of three
+seasons, downloaded once to `data/pbp/`). An event counts when the clock shows 5:00 or less in the fourth quarter or
+overtime and the score before it is within 5. Who is on the court is followed from the substitutions. NBA.com does
+not list who starts a period, so a player is taken to start it when his first row of the period is not his coming
+in. `scripts/build_clutch_games.py` writes one row per player and game to `data/clutch/<season>.csv.gz`.
+
+**Checked against NBA.com.** Each player's season totals, against NBA.com's clutch splits (`player_part_stats`):
+
+| Season | Players | Points, shots, free throws, rebounds, turnovers | Assists | Minutes |
+|---|---|---|---|---|
+| 2023-24 | 469 | exact for 99.8-100% of players | exact for 100% | 2.5% short in total, correlation 0.9998 |
+| 2024-25 | 498 | exact for 100% | exact for 99.8% | 2.7% short, correlation 0.9998 |
+| 2025-26 | 492 | exact for 99.8-100% | exact for 100% | 2.2% short, correlation 0.9999 |
+
+The minutes are a little short because a player who starts a period and is never named in it is missed. The
+counting statistics are exactly NBA.com's.
+
+**The features.** Four, each pulled toward the league's value the less clutch time a player had
+(`style_model.clutch_features`):
+
+| Feature | What it is | Prior |
+|---|---|---|
+| clutch_trust | his share of his team's clutch minutes, in the games he played | 10 minutes |
+| clutch_usage | the share of his team's plays (shots, 0.44 free throws, turnovers) he finishes while on the court | 10 plays |
+| clutch_ts | clutch true shooting | 15 attempts |
+| clutch_ast | clutch assists against his own plays | as ast_share |
+
+**The test.** The protocol of part 23, unchanged: 5 folds by player, the same learned methods with and without the
+four columns, and the rule set before the run: the clutch features join the model only if the next-season test
+improves (`python training/train_similarity_seasons.py --clutch`, results in
+`evaluation/results/similarity_clutch.json`; it does not touch the model).
+
+| Method | Odd/even | First/second half | Next season first | Next season top 5 |
+|---|---|---|---|---|
+| all seasons + next-season pairs, 32 dims (the site's model) | 0.934 | 0.798 | **0.821** | 0.935 |
+| the same, with clutch | 0.936 | 0.799 | 0.818 | 0.935 |
+| all seasons + next-season pairs, 24 dims | 0.935 | 0.791 | 0.805 | 0.934 |
+| the same, with clutch | 0.937 | 0.790 | 0.803 | 0.934 |
+| all seasons + next-season pairs, 16 dims | 0.931 | 0.752 | 0.745 | 0.920 |
+| the same, with clutch | 0.930 | 0.755 | 0.743 | 0.923 |
+| all seasons, 32 dims | 0.954 | 0.722 | 0.672 | 0.853 |
+| the same, with clutch | 0.956 | 0.720 | 0.672 | 0.847 |
+
+**Result: not adopted.** Every difference is under one percentage point (a few players of 577 next-season pairs), in both directions. The learned
+projection shows why: it gives clutch true shooting and clutch assists almost no weight (0.1-0.3, against a median
+of about 2 for the other features), because over a season's 30 to 150 clutch minutes they are mostly noise. It gives
+clutch trust some weight, but trust repeats what minutes and usage already say: the players a coach keeps on the
+floor at the end are his starters and his main scorers. So, measured: how a player plays in the clutch is not a
+stable trait beyond how he plays in general, at least with three seasons of data. The model stays as in part 23.
+The per-game clutch rows remain useful for the pages (exact clutch numbers per game), and for a later study with
+more seasons.
+
+## 27. Questions a single number does not settle: both sides, and replacing a player
+
+**Players or teams?** "Who scored the most points in the fourth quarter this season?" says neither. The reader had
+learned "who" means a player, which is the usual reading for whole games but a guess for a quarter, a half or the
+clutch, where team numbers are just as natural. On the live site such a question (a ranking for a part of the game,
+nobody named, no filter only one side has, a statistic both keep) is now calculated for both, players first, and
+the page offers the two narrower questions ("Which player ...?", "Which team ...?") as buttons
+(`rag_service._both_sides`, `fact_engine.players_and_teams`). Whole-game questions are unchanged.
+
+**Replacing a player.** "Who would be a good signing for the Lakers to play next to Luka Dončić and have the same
+influence as LeBron does, because LeBron is leaving?" names a team (the buyer), a player who stays and one who
+leaves. `fact_engine.replacement_roles` tells them apart by the words nearest each name: "next to", "alongside",
+"with" before a name make a partner; "replace", "same influence as", "instead of" before it, or "is leaving",
+"'s role" after it, make the one who leaves. With one name, he is the one who leaves.
+
+`recommend_service.replacement` then scores every player not on that team (30+ games, 20+ minutes a game):
+
+| Part | Weight | What it measures |
+|---|---|---|
+| plays like him | 45% | the learned similarity to the player who leaves, over his seasons (part 23) |
+| his level | 35% | the overall score (part 6), capped at his: being better earns nothing extra |
+| fit next to the partners | 20% | the ideal-teammate rule: covers their weak skills, minus overlap on the ball and the same position |
+
+Each part is standardised over the candidates before it is weighed. The weights are a judgement, not learned:
+there is no record of good and bad signings to learn them from, so they are written down here and shown in every
+answer. The answer also says which skills the team loses most without him (the squad's minutes-weighted skills with
+and without him, `team_needs(..., without=...)`), and where he himself would rank on fit. For the Lakers example the
+list is Scottie Barnes, Stephon Castle, Jalen Johnson, Jalen Williams, Paolo Banchero, Julius Randle: big creators
+like LeBron. LeBron himself would rank 238th of 244 on fit next to Dončić, because two players who both need the
+ball overlap; the fit part says that honestly rather than hiding it. Contracts, salaries, injuries and who is
+really available are not in the database, and the answer says so.
+
+The language-model reader (prompt "reader-5", live site only) reads such questions as topic "other" with the team
+and both players named, and hands them to this calculation. reader-1, which the evaluations use, is byte for byte
+the one of the last commit (checked by building its messages and schema from both versions of the code).
+Hand-checked on four wordings (`tests/test_game_parts.py`), development data only.
+
+## 28. Follow-ups that point into the answer (reader-6)
+
+A conversation showed the gap: "Most points by a team in one quarter" was answered correctly (the Miami Heat, 53 in
+the first quarter against the Charlotte Hornets on 7 November 2025), but "which players scored those 53 points?"
+was not. Two things were missing.
+
+**The reader never saw the answers.** It got the earlier *questions* of the chat, so "those 53 points" pointed at
+nothing. Now `chat_service.answer_before` gives it the last answer in short: the text without the [n] marks, and the
+first six rows of its table, which hold the names, opponents, days and quarters a follow-up can point at. It goes
+into the reader's message as "(The answer to the last question: …)".
+
+**One game could not be asked about.** A query had no field for a day, and players' quarter numbers were season
+totals only (part 24). The StatQuery got `dates` (only the games on these days), and a player's quarter, half or
+overtime in the games of one day is now counted from that game's play-by-play (`game_parts.player_game_rows`,
+part 26's files). Minutes and plus-minus are left missing there, because that needs who was on the court. For the
+example the nine Heat players add up to exactly 53, and the Hornets' seven to 33, as in the box score. The answer
+names the game once and adds the total ("Together 53 points").
+
+**The model is not reliable on vague follow-ups.** gpt-4o-mini read "which players scored those 53 points?" right,
+but "and the Hornets in that quarter?" went wrong in different ways on different tries. With one worked example in
+the prompt it copied that example's teams and day (the Denver Nuggets on 12 January) into unrelated follow-ups;
+without it, it answered about the team instead of its players. Two different examples, placed in the middle of the
+list, fixed the main question but not every wording. Two deterministic aids were added rather than more prompt
+tuning:
+- a team never plays itself: an opponent that is also the team asked about is dropped (a follow-up kept the old one);
+- `rag_service.follow_ups`: when an answer is about one game (the first row of its table has a day, and a team or a
+  player), the page offers questions about that game written out in full ("Which Miami Heat players scored in the
+  first quarter against the Charlotte Hornets on 7 November 2025?", the other side, the whole game). Asked as they
+  stand, they leave nothing to resolve; even the word-matching reader answers the whole-game ones.
+
+Prompt "reader-6" (live site only). reader-1, which the evaluations use, is byte for byte the committed one (its
+messages and schema hashed from both versions of the code: identical). Tests: `tests/test_follow_ups.py`.
+Hand-checked on one conversation of four questions, development data only.
+
+**Without the language model.** When the OpenRouter credit ran out, the word-matching reader answered "most points by
+a team in one quarter" with points per game, the wrong question. It now knows that question (single quarters of
+every game ranked, `rag_service._TEAM_QUARTER`, only when the question says "team"), and it reads back the offered
+follow-ups ("Which Miami Heat players scored in the first quarter against …"), whose wording is ours
+(`rag_service._offered`). So the whole conversation above works with or without the model.
+
+## 29. Every play, any day, and a chat that remembers (2026-12-01)
+
+**Why.** The aim was a chat ready for any question the data can answer: player and team numbers, single plays such
+as a buzzer-beater, one game, any stretch of the season. With the OpenRouter credit spent, the live site answers
+with the word-matching reader, so that reader was tested first. Eighty-five questions of my own were asked, written
+for this and taken from no test set (scratch files, not kept). Before the work below, about 40 of them got a wrong or
+empty answer:
+- **Single plays did not exist.** Buzzer-beaters, game-winners, the longest shot, comebacks, lead changes, technical
+  fouls, and-ones and the first basket got "which statistic?" or the wrong ranking. "Who got the most technical
+  fouls?" ranked all fouls; "which team hit the most game-winners?" listed the highest-scoring games.
+- **A day with a year chose the wrong season.** "Christmas 2024" and "October 22, 2024" were declined ("the database
+  covers 2025-26 only"), and "Warriors record in January 2025" was counted in January 2026.
+- **Slices of games were dropped without a word.** These were answered for the whole season: between two days, after
+  the All-Star break, back-to-backs, "when trailing at halftime", "against teams over .500", "against the West".
+- **Bugs.** "Who shot the best from three with at least 200 attempts?" listed the worst shooters first ("at least"
+  was read as "least"). "Who scored 50 points in a game?" was read as a 50-point *average* ("nobody"). "Most points
+  in a losing effort" gave season averages. Player streaks ("30-point games in a row") were answered with team
+  winning streaks.
+
+### 29.1 The play-by-play index
+
+`scripts/build_plays.py` reads all 3,959 downloaded games once (part 26's files: three regular seasons, play-ins
+and playoffs) and writes two files a season to `data/plays/` (about 3.8 MB and 40 KB; git-ignored, like the
+play-by-play):
+- **plays**: every made field goal and free throw, every miss in the last two minutes of the fourth quarter or
+  overtime or in the last 3 seconds of any period, and every technical foul, flagrant foul and ejection of a player.
+  Each row has the clock and the score before and after, from the shooting team's side.
+- **games**: one row per team and game, with the final score, the largest lead and deficit, the lead changes, the
+  times tied and the longest run.
+
+Each play is checked once against the game's later events. These definitions are fixed in `plays.py` and repeated in
+every answer:
+
+| Term | Definition |
+|---|---|
+| buzzer-beater | a made field goal with 1.0 second or less on the clock, the last shot of its quarter or overtime |
+| go-ahead | a made shot or free throw that put the team in front, from tied or behind |
+| game-winner | the winning team's last go-ahead field goal (it never trailed or was tied again), in the last 24 seconds of the game; a question may name another window ("in the last minute") |
+| forced overtime | the tying score that ended the fourth quarter (or an overtime) level |
+| and-one | a made field goal followed, at the same moment, by one free throw ("1 of 1") of the same player |
+| lead changes, times tied | the times the team in front changed (ties in between included); the times the score became level after the first basket |
+| run | points scored by one team in a row, without the other scoring |
+| technical fouls | the ones counted against a player (unsportsmanlike, double technicals for both players); team, coach, delay-of-game, defensive-three-seconds and flopping technicals are left out |
+
+**Checked.** The play-by-play ends on the box score's final score in 3,957 of 3,959 games. The index matches the
+public record of known plays. Tyrese Haliburton's 2025 playoff shots come out with their clocks:
+- the game-winner at Cleveland on 6 May, a three with 1.1 seconds left;
+- the shot at the buzzer that forced overtime against the Knicks on 21 May;
+- the Finals Game 1 winner on 5 June, with 0.3 seconds left.
+The longest made shot of 2024-25 (Nikola Jokić, 66 feet, end of the third quarter on 23 January 2025) is also the
+longest in NBA.com's shot charts, a separate feed. Anthony Edwards leads 2024-25 in technical fouls, as was reported
+at the time. The counts can be a little above the league's: a technical the league rescinded later is still in the
+play-by-play.
+
+### 29.2 Questions about plays and games (`play_facts.py`)
+
+The reader recognises the words for each play (buzzer-beater, game-winner, go-ahead, game-tying, sent to overtime,
+the last shot, the longest shot or half-court shot, and-one or four-point play, the first basket) and the words for a
+game's flow (comeback, blown lead, largest lead, lead changes or ties, run, double or triple overtime). It then filters
+by everything else the question says: the player, the team or the two teams of a game, the opponent, the day or
+stretch, home or road, the quarter.
+- **Rankings**: "Who has the most game-winners?" counts per player or team.
+- **Lists**: "Did Curry hit any game-winners?" lists each play with the day, the opponent, the clock and the score
+  before and after, so it can be checked on the game page's play-by-play.
+- **Counts against a threshold**: "Did the Knicks blow any 20-point leads?" gives "no; the biggest was 19, at San
+  Antonio on 31 December 2025".
+
+### 29.3 Days and stretches of the season (`when.py`)
+
+**Dates.** A date names its season, and its kind of games, in any spelling: "March 14, 2025", "14 March 2025",
+"2025-03-14", "14/3/2025", "Christmas Day 2024", "December 2024". "June 22, 2025" is a playoff day (the 2025 Finals
+Game 7), found by checking which kind of games was played that day. A day without a year belongs to the season
+being asked about.
+
+**Stretches** of the season:
+- between two days or months;
+- since, after, before or through a day;
+- before or after the All-Star break. The break is not stored: it is the longest gap between game days in February,
+  read from the schedule. "The first half of the season" means before it, and the answer says so.
+- after the trade deadline (the league's announced dates, written in the code because they are not in the database);
+- opening night, the first or last week of the season.
+
+**Other filters:**
+- rest days, worked out from each team's schedule (a back-to-back is the second night, no day off);
+- playoff rounds, from the playoff game id (`0042400401` is 2024-25, round 4, series 0, game 1).
+
+**Situations and opponents.** Four kinds of filter, applied to both team and player questions:
+- a situation in the game: "when trailing at halftime" or "when leading after three quarters", from the score by
+  quarter;
+- the opponent's conference ("against the West");
+- the opponent's strength ("against teams over .500", by the final regular-season record; "against playoff teams",
+  by the playoffs held);
+- a teammate in or out ("the Lakers' record without LeBron James", "Austin Reaves without LeBron"), from the box
+  scores.
+
+On a slice, team records are ranked by winning percentage, because teams play different numbers of such games.
+
+**Players are counted with the team they played for in those games**, not the one they finished the season with.
+Before this, Anthony Davis was missing from the Lakers' January 2025 games, because he ended the season in Dallas.
+
+### 29.4 Other answers on the live site (`live_facts.py`)
+
+- **The champion and playoff series**, from the game ids. For example: "Who won the 2025 title?" (Thunder 4-3 over
+  the Pacers), "Who won the West finals?", "How did the Knicks do in the 2025 playoffs?" (series by series), "Which
+  teams played in the 2025 play-in?".
+- **Player streaks**: games in a row with a condition (30 points, a double-double, a made three). This counts the
+  games he played, as the league counts them.
+- **The last or first time**: "When did the Celtics last lose?", "When did Curry last score 40?". With no season
+  named, every season and kind of games held is searched. "The last time the Lakers beat the Celtics" is 23 January
+  2025, because both 2025-26 meetings were losses.
+- **One game**: the final score, the score by quarter and at halftime, three leaders a side, the largest leads, lead
+  changes and the game-winner. Also a player's line in one game ("On 25 December 2025 ... Luka Dončić had 25 points").
+- **Clutch time, overtime and a quarter of one game**, without the language model. The word-matching reader fills in
+  the same structured query the model would (part 16) and the same calculation runs. "Who made the most threes in
+  clutch time?" and "who scored the most in the fourth quarter of Game 7?" (counted from that game's play-by-play).
+- **Questions across seasons** ("LeBron's points per game each season", "who improved most in assists from last
+  season") are read the same way, instead of being declined when the model is unavailable.
+
+### 29.5 A chat that remembers (`conversation.py`)
+
+**What it stores.** Each answer leaves a short memo of what it was about:
+- the players and teams the question named;
+- the ones the answer named, in order (the leader first, then the rows of its table);
+- the one game it was about;
+- the season and kind of games;
+- what was counted, and the stretch of games.
+
+The memo is kept with the turn in `chat_messages`, so a conversation remembers across messages, reloads and devices.
+The next question is read against the memos of the last eight turns before anything else reads it. The question
+as rewritten is shown on the page as "understood", so a wrong guess can be seen.
+
+| The question | Read as |
+|---|---|
+| "How many assists did he have?" after "Who scored the most points in the 2025 playoffs?" | "How many assists did Shai Gilgeous-Alexander have in the 2024-25 playoffs?" (he = the answer's leader; the season stays) |
+| "And in the regular season?" | the question before, in the 2024-25 regular season |
+| "What about the second one?" | the second row of the last list |
+| "Who scored the most points in that game?" | the game of the last answer, written out with both teams and the day |
+| "Who took the last shot?" after a question about one game | the same game |
+| "How many did he hit in the playoffs?" after "Who hit the most game-winners in 2024-25?" | "How many game-winners did Trae Young hit in the playoffs in 2024-25?" ("Trae Young did not play in the 2024-25 playoffs") |
+| "How did they do at home?", "And against the Celtics?" | the team of the conversation, and the question before for those games |
+| "How many blocks did he have in March?", two questions after one about Wembanyama | Wembanyama: "he" reaches back past a question about a team |
+| "What did I ask before?", "What did you say about the Celtics?", "Repeat the last answer" | answered from the memos |
+
+**Without the model, too.** The language-model reader still gets the earlier questions and the last answer
+(reader-6). The memory is for the word-matching reader, which answers today.
+
+**"Those points."** A conversation on the page showed a gap. After "Most points by a team in one quarter" (the Miami
+Heat, 53 in the first quarter against the Charlotte Hornets on 7 November 2025), "who scored those points for the
+heat?" was answered with the season's top scorers. Three things were missing:
+- **The memo kept no game for a ranking.** It now keeps the game of the answer's first row, with its team, opponent,
+  day and quarter.
+- **"Those points", "that quarter" and "in that game" did not point back.** They now point to the remembered game.
+- **"the heat" in lower case was not a team.** It is now, inside a follow-up about a Heat game. A new question counts
+  an ordinary-word nickname only where only a team fits ("for the heat", "did the heat", "the heat's"), never in
+  "bring the heat".
+
+The follow-up is written out in words the readers already know: "Which Miami Heat players scored in the first quarter
+against the Charlotte Hornets on 7 November 2025?". That question is counted from the game's play-by-play: nine
+players adding up to exactly 53, the quarter's score. Then:
+- "and the hornets?" swaps the two sides (33 points);
+- "that quarter" and "that game" without a team mean both teams;
+- "those points" mean the leading team's;
+- a named player keeps his own team: "how many rebounds did he have in that game?".
+
+**When the model has no credit**, the reader no longer asks it on every question and waits for the failure
+(`llm_reader.available`). After an HTTP 402 it is left alone for 10 minutes. Until then the answers stop carrying the
+warning that the model "could not use this question".
+
+### 29.6 The language model and the evaluations
+
+**Prompt "reader-7"** (live site only). Single plays are no longer declined as "not recorded": they are topic "other",
+which the play-by-play answers. When the model is available again, the questions the structured query has no field
+for go straight to the word-matching reader (`rag_service.rules_first`): plays, stretches of the season, rest,
+situations in games, the opponents' strength, a teammate in or out, streaks, "the last time".
+
+**The evaluations are unchanged where they should be.** Everything above is live-site only. An evaluation pins one
+season, and the new readings are switched off there. The single-season prompt "reader-1" is byte for byte the one of
+before: its messages and schema hash to the same value, `ee1026fdce619bff`, before and after.
+
+Four fixes apply everywhere, because they are bugs and not new readings:
+- "at least N" is no longer read as "least";
+- a stated minimum of attempts replaces the default one;
+- "who scored N in a game" and "in a losing effort" or "in a playoff game" are single games;
+- "the first half of the season" is not a game half.
+Their effect on the used sets (development data): see 29.7.
+
+### 29.7 Results
+
+All runs below use the word-matching reader and no writer, so no language model is called and nothing is spent.
+
+| Run | Before | After | What changed |
+|---|---|---|---|
+| Fact questions, dev (pinned 2024-25) | 40 of 40 | 40 of 40 | nothing |
+| Fact questions, test (pinned, used once before, so development data) | 66 of 67 | 66 of 67 | nothing |
+| External set, answerable (pinned, development data) | 20 of 91 | 24 of 91 | four fixed by the "at least" bug fix |
+| External set, should decline | 38 of 137 | 38 of 137 | nothing |
+| Live development set (`evaluation/run_live.py`) | | 63 of 63 | 37 questions and 8 conversations of 26 turns, covering every season held (2023-24, 2024-25, 2025-26), each with its regular season, play-in and playoffs |
+
+**The four external-set gains.** The rule reader used to rank "who had the most offensive rebounds among players who
+played at least 50 games" lowest first, with players on 0. One of the four (the most 40-minute games by a rookie) is
+right only by coincidence: the rookie with the most games also has the most 40-minute games.
+
+**The live development set is development data.** Its 63 checks were written while this was built, and the system was
+changed until they passed. The keys come from outside the system: queries of their own on the raw tables, NBA.com's
+shot charts, and the public record (titles, series, Haliburton's shots). They guard the new parts against breaking
+later; they are not evidence of how well the parts work on unseen questions.
+
+**A rough look at unseen wordings.** 38 more questions in new words (scratch, not kept) were right on the first try
+for about 28. The misses were general gaps, all fixed, so those questions are development data now as well:
+- "which team blew the most leads";
+- "who won the most games after trailing at halftime" (read as players);
+- "who led the Warriors in assists in that game" (answered with the game's story);
+- "his team";
+- "show me them";
+- "led the league in scoring in 2023-24", which named Joel Embiid on 39 games. It now uses the league's rule for
+  statistical leaders, 58 games, and names Luka Dončić, as the league did.
+
+### 29.8 Limits
+
+- **The definitions are ours.** A buzzer-beater is a shot with 1.0 second or less left; a game-winner, the last 24
+  seconds. Lead changes and runs follow NBA.com's events, so a count can differ by one from a broadcast's. A
+  technical the league rescinded later is still counted.
+- **Not in the database.** The trade deadlines are written in the code from the league's announcements; the
+  All-Star break is inferred from the schedule.
+- **The memory is rules, so it can guess wrong.** "He" is the last player talked about, or the answer's leader. The
+  page always shows the question as rewritten, so a wrong guess can be seen and the question asked again in full.
+- **Prompt reader-7 is untested.** It could not be tried without credit. `rules_first` keeps the clear cases away
+  from the model either way.
+- **A new season needs a rebuild:** run `python scripts/build_plays.py` after its play-by-play is downloaded.
+- **Memory use.** The play index takes about 25 MB per season in memory, loaded the first time a play question asks
+  for that season.

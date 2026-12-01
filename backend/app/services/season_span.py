@@ -21,7 +21,7 @@ from app.core.scope import KINDS, Scope, chat_seasons, scope, use_scope
 from app.services import league_data as data
 from app.services import query_executor as qx
 from app.services.query_executor import QueryError
-from app.services.question_reader import Fact, Query, sum_players, sum_teams
+from app.services.question_reader import Fact, Query
 from app.services.stat_query import StatQuery
 
 ADDED_UP = ["minutes", "points", "fgm", "fga", "tpm", "tpa", "ftm", "fta", "oreb", "dreb", "reb", "ast", "stl", "blk", "tov", "pf", "plus_minus", "game_score", "double_doubles", "triple_doubles", "gp"]
@@ -54,7 +54,7 @@ def run(db, s: StatQuery) -> Fact:
     if s.topic == "roster":
         from app.services.history_service import roster_fact
         return roster_fact(db, s, seasons_of(s))
-    if s.topic == "other":
+    if s.topic in ("other", "opinion"):
         raise QueryError("This kind of question is answered for one season at a time.")
     seasons = seasons_of(s)
     if s.span == "each":
@@ -108,14 +108,14 @@ def _pooled_players(db, s: StatQuery, q: Query, seasons: list[str]) -> tuple[pd.
     on = qx._teams(db, s.on_teams) if s.on_teams else []
     for season in seasons:
         with use_scope(season, s.season_type):
-            frame = sum_players(db, q)
+            frame = qx._season_frame(db, s, q)  # the whole game, or one part of it (game_parts)
             if on:  # players while on these teams: each season counts for the team the player ended it with
                 frame = frame[frame["team"].isin([t["nba_team_id"] for t in on])]
             parts.append(frame.assign(_season=season))
     both = pd.concat(parts)
     if not len(both):
         return both, s
-    total = both.groupby(level=0)[ADDED_UP].sum()
+    total = both.groupby(level=0)[ADDED_UP].sum(min_count=1)  # what a part of the game does not record stays missing
     latest = both.sort_values("_season").groupby(level=0).tail(1).drop(columns=[c for c in ADDED_UP if c in both.columns])
     out = total.join(latest)
     out["seasons_played"] = both.groupby(level=0).size()
@@ -126,10 +126,10 @@ def _pooled_teams(db, s: StatQuery, q: Query, seasons: list[str]) -> pd.DataFram
     parts = []
     for season in seasons:
         with use_scope(season, s.season_type):
-            parts.append(sum_teams(db, q).assign(_season=season))
+            parts.append(qx._season_frame(db, s, q).assign(_season=season))
     both = pd.concat(parts)
     columns = [c for c in TEAM_ADDED_UP if c in both.columns]
-    out = both.groupby(level=0)[columns].sum().join(both.groupby(level=0)[["full_name", "conference", "nickname"]].last())
+    out = both.groupby(level=0)[columns].sum(min_count=1).join(both.groupby(level=0)[["full_name", "conference", "nickname"]].last())
     return out.assign(team=out.index)
 
 
@@ -163,6 +163,7 @@ def _all(db, s: StatQuery, seasons: list[str]) -> Fact:
         rows = pd.concat(parts).reset_index(drop=True)
         with use_scope(seasons[-1], s.season_type):
             fact = qx._games(db, single, q, rows=rows, where_words=words)
+    fact = qx.with_part_note(fact, single)
     fact.title = f"{fact.title}, {words} added up" if single.topic == "season" else f"{fact.title}, {words}"
     lead = fact.answer[:4]
     fact.answer = f"Over {words}: {fact.answer[0].lower() + fact.answer[1:] if lead in ('The ', 'Ther') else fact.answer}"

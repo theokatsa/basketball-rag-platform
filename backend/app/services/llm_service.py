@@ -42,6 +42,11 @@ class LLMProvider(ABC):
             raise LLMError(f"Unable to reach the configured LLM: {exc}") from exc
 
 
+# An answer is a sentence and up to four short points (rag_service.SYSTEM_PROMPT), about 150-300 tokens. Without a cap
+# OpenRouter reserves the model's whole output (16,384 tokens) for every call, and refuses it when the balance is low.
+MAX_ANSWER_TOKENS = 800
+
+
 class OpenRouterProvider(LLMProvider):
     name = "openrouter"
 
@@ -55,7 +60,7 @@ class OpenRouterProvider(LLMProvider):
         data = self._post(
             f"{OPENROUTER_BASE_URL}/chat/completions",
             {
-                "model": self.model,
+                "model": self.model, "max_tokens": MAX_ANSWER_TOKENS,
                 "messages": [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt},
@@ -73,6 +78,42 @@ class OpenRouterProvider(LLMProvider):
             return data["choices"][0]["message"]["content"].strip()
         except (KeyError, IndexError, TypeError) as exc:
             raise LLMError("The OpenRouter response did not contain message content") from exc
+
+    def generate_stream(self, system_prompt: str, user_prompt: str, on_text) -> str:
+        """The same answer, sent piece by piece as the model writes it (server-sent events): on_text(piece) for each
+        piece, and the whole text returned at the end. Nothing has been shown when it fails before the first piece."""
+        import httpx
+
+        pieces: list[str] = []
+        try:
+            with httpx.stream(
+                "POST", f"{OPENROUTER_BASE_URL}/chat/completions",
+                json={"model": self.model, "stream": True, "usage": {"include": True}, "max_tokens": MAX_ANSWER_TOKENS,
+                      "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]},
+                headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}", "HTTP-Referer": "http://localhost:5173", "X-Title": "NBAmeetsdata"},
+                timeout=LLM_TIMEOUT_SECONDS,
+            ) as response:
+                if response.status_code != 200:
+                    raise LLMError(f"LLM request failed ({response.status_code}): {response.read().decode('utf-8', errors='replace')[:300]}")
+                for line in response.iter_lines():
+                    if not line.startswith("data: "):
+                        continue  # ": OPENROUTER PROCESSING" keeps the connection open
+                    body = line[6:].strip()
+                    if body == "[DONE]":
+                        break
+                    data = json.loads(body)
+                    if usage := data.get("usage"):
+                        self.last_tokens = int(usage.get("prompt_tokens") or 0) + int(usage.get("completion_tokens") or 0)
+                    for choice in data.get("choices") or []:
+                        if piece := (choice.get("delta") or {}).get("content"):
+                            pieces.append(piece)
+                            on_text(piece)
+        except httpx.HTTPError as exc:
+            raise LLMError(f"Unable to reach the configured LLM: {exc}") from exc
+        text = "".join(pieces).strip()
+        if not text:
+            raise LLMError("The OpenRouter response did not contain message content")
+        return text
 
 
 def get_llm_provider() -> LLMProvider:

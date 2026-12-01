@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 
 from app.core.scope import scope
+from app.services import game_parts
 from app.services import league_data as data
 from app.services.metrics import PLAYER_BY_KEY, TEAM_BY_KEY, Metric
 from app.services.query_planner import PLAYER_ALIASES, base_name, find_players, find_teams
@@ -161,6 +162,9 @@ class Calculated:
 def _slice(db, s: StatQuery) -> Query:
     q = Query(text="")
     q.opponents = _teams(db, s.opponents) if s.opponents else []
+    if q.opponents and s.entity == "player" and s.on_teams:  # a team never plays itself: a follow-up kept the old opponent
+        own = {t["nba_team_id"] for t in _teams(db, s.on_teams)}
+        q.opponents = [t for t in q.opponents if t["nba_team_id"] not in own]
     q.home, q.won, q.last = s.home, s.won, s.last_games
     if s.months:
         q.months = {m for m in s.months if m in MONTHS}
@@ -172,9 +176,21 @@ def _slice(db, s: StatQuery) -> Query:
         q.scope.append("in " + " and ".join(MONTHS[m] for m in sorted(q.months, key=SEASON_MONTHS.index)))
     if q.last:
         q.scope.append(f"in the last {q.last} games")
+    if s.dates:
+        try:
+            q.dates = sorted({pd.Timestamp(d).normalize() for d in s.dates})
+        except ValueError as error:
+            raise QueryError(f"Not a day: {', '.join(s.dates)}.") from error
+        q.scope.append("on " + " and ".join(f"{d.day} {d.strftime('%B %Y')}" for d in q.dates))
     if q.opponents:
         q.scope.append("against the " + " and ".join(t["full_name"] for t in q.opponents))
+    if s.part != "game":  # the words go with the slice of games: "4.1 points per game in the fourth quarter"
+        q.scope.append(game_parts.words(s.part))
     return q
+
+
+def _whole_game(s: StatQuery) -> bool:
+    return s.part == "game"
 
 
 def _group(db, s: StatQuery, frame: pd.DataFrame, team_column: str) -> tuple[pd.DataFrame, list[str]]:
@@ -198,10 +214,23 @@ def _group(db, s: StatQuery, frame: pd.DataFrame, team_column: str) -> tuple[pd.
 
 
 def _season_frame(db, s: StatQuery, q: Query) -> pd.DataFrame:
+    if not _whole_game(s):
+        return game_parts.player_frame(db, s.part, q) if s.entity == "player" else game_parts.team_frame(db, s.part, q)
     return sum_players(db, q) if s.entity == "player" else sum_teams(db, q).assign(team=lambda f: f.index)
 
 
 def _game_rows(db, s: StatQuery, q: Query) -> pd.DataFrame:
+    if not _whole_game(s):
+        if s.entity == "player" and q.dates:  # one game (or one day): counted from its play-by-play
+            rows = game_parts.player_game_rows(db, s.part, q)
+            people = data.people(db)[["full_name", "position", "experience", "age", "inches", "weight"]]
+            return rows.join(people, on="player_id", how="inner").assign(gp=1)
+        if s.entity == "player":
+            raise QueryError(f"Players' numbers {game_parts.words(s.part)} are season totals: single games by quarter are not in the database, unless the question names the game's day.")
+        rows = game_parts.team_game_rows(db, s.part, q)
+        if s.part == "any_quarter" and s.topic == "single_game":  # say which quarter it was
+            rows = rows.assign(full_name=rows["full_name"] + rows["period"].map(lambda p: f" ({['first', 'second', 'third', 'fourth'][int(p) - 1]} quarter)"))
+        return rows.assign(gp=1)
     if s.entity == "player":
         rows = slice_games(data.box_scores(db), q, "player_id")
         people = data.people(db)[["full_name", "position", "experience", "age", "inches", "weight"]]
@@ -220,8 +249,9 @@ def _filter(frame: pd.DataFrame, s: StatQuery, conditions, entity: str) -> pd.Da
     return frame
 
 
-def _minimums(frame: pd.DataFrame, s: StatQuery, uses: list[tuple[Metric, str]], part: float) -> tuple[pd.DataFrame, list[str]]:
-    """NBA.com leaderboard minimums for rates and averages, unless the query states a minimum itself."""
+def _minimums(frame: pd.DataFrame, s: StatQuery, uses: list[tuple[Metric, str]], part: float, made_part: float | None = None) -> tuple[pd.DataFrame, list[str]]:
+    """NBA.com leaderboard minimums for rates and averages, unless the query states a minimum itself.
+    made_part: the share of a season's made shots that the minimum of made shots is scaled to (a part of the game)."""
     if s.entity != "player" or any(c.stat in STATED and c.basis != "per_game" for c in s.conditions):
         return frame, []
     uses = uses + [(_metric(c.stat, "player"), c.basis) for c in s.conditions if c.basis != "in_game"]
@@ -229,8 +259,9 @@ def _minimums(frame: pd.DataFrame, s: StatQuery, uses: list[tuple[Metric, str]],
     for metric, basis in uses:
         if metric.key in MADE:
             column, least, words = MADE[metric.key]
-            frame = frame[frame[column] >= round(least * part)]
-            notes.append(f"at least {round(least * part)} {words}")
+            least = round(least * part) if made_part is None else max(1, round(least * made_part))
+            frame = frame[frame[column] >= least]
+            notes.append(f"at least {least} {words}")
         elif metric.key in NO_MINIMUM or (basis == "total" and metric.total is not None):
             continue
         else:
@@ -285,12 +316,33 @@ def _describe(s: StatQuery, q: Query, group: list[str], measure: str | None, not
 def run(db, s: StatQuery) -> Fact:
     if not s.answerable:
         raise QueryError(f"This question is outside the {scope().season} {'regular-season' if scope().regular else scope().label.split(' ', 1)[1]} statistics.")
-    if s.topic == "other":
+    if s.topic in ("other", "opinion"):
         raise QueryError("This kind of question is answered by the rule reader.")
+    if s.dates and s.topic == "season":  # the games of one day: each one's line in the game is its number
+        s = s.model_copy(update={"topic": "single_game"})
     q = _slice(db, s)
-    if s.topic == "season":
-        return _season(db, s, q)
-    return _games(db, s, q)
+    return with_part_note(_season(db, s, q) if s.topic == "season" else _games(db, s, q), s)
+
+
+ATTRIBUTES = {"height", "weight", "age", "experience"}  # the player's own, the same in every part of the game
+
+
+def with_part_note(fact: Fact, s: StatQuery) -> Fact:
+    """An answer about a part of the game says where its numbers come from (game_parts.note)."""
+    if not _whole_game(s) and (extra := game_parts.note(s.part, s.entity, one_day=bool(s.dates))):
+        fact.detail = f"{fact.detail} {extra}".strip()
+    return fact
+
+
+def _check_part(s: StatQuery, measure: Calculated) -> None:
+    """A part of the game keeps the counting statistics; ratings, usage and scores belong to the whole season."""
+    if _whole_game(s):
+        return
+    for metric, _ in measure.uses:
+        if metric.season_only and metric.key not in ATTRIBUTES:
+            raise QueryError(f"{metric.label} is published for whole games only, not {game_parts.words(s.part)}.")
+    if len(measure.values) and not measure.values.notna().any():  # no rows at all: nobody played, said further on
+        raise QueryError(f"{measure.label.capitalize()} is not recorded {game_parts.words(s.part)} for {s.entity}s.")
 
 
 def _subjects(db, s: StatQuery, folk: pd.DataFrame | None = None, where: str | None = None) -> list[dict]:
@@ -312,6 +364,9 @@ def _season(db, s: StatQuery, q: Query, frame: pd.DataFrame | None = None, seaso
     measure = Calculated(frame, s.measure, entity) if s.measure else None
     if measure and q.sliced and measure.metric.season_only:
         raise QueryError(f"{measure.metric.label} is kept for the whole season only, not for games {', '.join(q.scope)}.")
+    if measure:
+        _check_part(s, measure)
+    made_part = game_parts.made_share(db, frame, seasons) if not _whole_game(s) and entity == "player" and len(frame) else None
     where = f" {' '.join(q.scope)}" if q.scope else ""
 
     if s.operation in ("value", "compare") or (ids and s.operation == "rank"):
@@ -336,7 +391,7 @@ def _season(db, s: StatQuery, q: Query, frame: pd.DataFrame | None = None, seaso
 
     frame, group = _group(db, s, frame, "team")
     frame = _filter(frame, s, s.conditions, entity)
-    frame, notes = _minimums(frame, s, measure.uses if measure else [], part)
+    frame, notes = _minimums(frame, s, measure.uses if measure else [], part, made_part)
     group_words = " ".join(group)
     conditions = " and ".join(_condition_words(c, entity) for c in s.conditions)
     who = _who(entity, group)
@@ -444,11 +499,12 @@ def _games(db, s: StatQuery, q: Query, rows: pd.DataFrame | None = None, where_w
     measure = Calculated(rows, s.measure, entity, in_game=True)
     if measure.metric.season_only:
         raise QueryError(f"{measure.metric.label} is kept for the whole season, not for single games.")
+    _check_part(s, measure)
     plan_measure = measure.label
     order = _ordered(measure.values, rows, s.order == "highest")
     plan = _describe(s, q, group, plan_measure, [], names)
     if not len(order):
-        return Fact(f"Games by {measure.label}", f"No game{where} matches.", "", plan=plan)
+        return Fact(f"Games by {measure.label}", f"{' and '.join(names)} did not play{where}." if ids and q.dates else f"No game{where} matches.", "", plan=plan)
     if ids:  # each one's best game
         best = [order[rows.loc[order.index, key] == i].head(1) for i in ids]
         order = pd.concat([b for b in best if len(b)]) if any(len(b) for b in best) else order.head(0)
@@ -462,7 +518,22 @@ def _games(db, s: StatQuery, q: Query, rows: pd.DataFrame | None = None, where_w
 
     side = "highest" if s.order == "highest" else "lowest"
     head = order.head(max(s.limit, 1 + NEXT if s.limit == 1 else s.limit))
-    if ids or s.limit > 1:
+    one_game = entity == "player" and not pooled and (ids or s.limit > 1) and rows.loc[order.index, "game_id"].nunique() == 1
+    if one_game:  # the players of one game ("who scored those 53 points?"): the game once, then each player
+        if s.order == "highest" and (order > 0).any():
+            order = order[order > 0]  # nobody is listed for scoring 0 when the question is who scored
+        shown = order.head(max(s.limit, len(ids)))
+        r = rows.loc[shown.index[0]]
+        date = pd.Timestamp(r["game_date"])
+        part = game_parts.words(s.part)
+        lines = [f"{rows.loc[i, 'full_name']} {measure.show(v)}{' ' + measure.label if k == 0 else ''}" for k, (i, v) in enumerate(shown.items())]
+        answer = (f"{(part + ' ') if part else ''}{'at home ' if r['home'] else 'on the road '}against the {teams.get(r['opp'], 'opponent')} on {date.day} {date.strftime('%B %Y')}: "
+                  + ", ".join(lines) + ".")
+        one_team = rows.loc[order.index, "team"].nunique() == 1
+        if one_team and measure.digits == 0 and not measure.ratio and len(order) > 1:
+            answer += f" Together {measure.show(order.sum())} {measure.label}" + (f" ({len(order) - len(shown)} more players not listed)" if len(order) > len(shown) else "") + "."
+        head = shown
+    elif ids or s.limit > 1:
         answer = "; ".join(game(i) for i in order.head(max(s.limit, len(ids))).index) + "."
     else:
         answer = f"{game(head.index[0])}, the {side} in a game{where}" + (f" by {group_words}" if group_words else "") + "."
@@ -486,9 +557,11 @@ def season_values(db, s: StatQuery, minimums: bool = True) -> tuple[pd.Series, p
     measure = Calculated(frame, s.measure, s.entity)
     if q.sliced and measure.metric.season_only:
         raise QueryError(f"{measure.metric.label} is kept for the whole season only, not for games {', '.join(q.scope)}.")
+    _check_part(s, measure)
     notes = []
     if minimums:
+        made_part = game_parts.made_share(db, frame) if not _whole_game(s) and s.entity == "player" and len(frame) else None
         frame, _ = _group(db, s, frame, "team")
         frame = _filter(frame, s, s.conditions, s.entity)
-        frame, notes = _minimums(frame, s, measure.uses, part)
+        frame, notes = _minimums(frame, s, measure.uses, part, made_part)
     return measure.values.reindex(frame.index), frame, measure, notes

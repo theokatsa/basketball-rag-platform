@@ -301,3 +301,39 @@ circle.zone-outline { stroke-width: 3.5; } circle.zone-outline.lit { stroke-widt
 }
 @media (max-width: 480px) { .topbar { gap: .2rem; padding-inline: .7rem; } .nav-tab { padding: 0 .35rem; font-size: .84rem; } .nav-tab span { margin-left: .25rem; } .signin-button { margin-left: .2rem; padding: .3rem .55rem; } }
 @media (max-width: 760px) { .board-tools .group-create { flex: 1 1 100%; flex-wrap: wrap; } .board-columns { grid-auto-columns: minmax(250px, 82vw); } }
+
+/* Game page: Summary / Play-by-play tabs (components/PlayByPlay.tsx) */
+.game-tabs { display: flex; justify-content: center; margin-top: 1.3rem; }
+.pbp-panel .panel-header p { max-width: 62ch; }
+.pbp-verified { flex: none; border: 1px solid rgba(76, 205, 130, .45); border-radius: 999px; padding: .3rem .75rem; background: radial-gradient(120% 140% at 0% 0%, rgba(76, 205, 130, .22), rgba(76, 205, 130, .06)); color: #8fe7b2; font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.pbp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.pbp-player { flex: 1 1 14rem; max-width: 22rem; } .pbp-player select { width: 100%; }
+.pbp-chips { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .8rem; }
+.pbp-lines { margin-top: 1rem; } .pbp-lines td, .pbp-lines th[scope='col'] { text-align: right; white-space: nowrap; } .pbp-lines th[scope='col']:first-child { text-align: left; }
+.pbp-period + .pbp-period { margin-top: 1.1rem; }
+.pbp-period h3 { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 .4rem; padding: .45rem .7rem; border: 1px solid rgba(255, 255, 255, .08); border-radius: 12px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--away) 30%, #17171a), #17171a 45% 55%, color-mix(in srgb, var(--home) 30%, #17171a)); backdrop-filter: blur(6px); font-size: .95rem; }
+.pbp-period h3 small { color: var(--muted); font-weight: 500; font-size: .78rem; }
+.pbp-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.pbp-row { display: grid; grid-template-columns: 3.4rem 2rem minmax(0, 1fr) auto; align-items: center; gap: .6rem; padding: .38rem .6rem; border-left: 3px solid var(--team-edge, transparent); border-radius: 8px; background: rgba(255, 255, 255, .02); font-size: .88rem; }
+.pbp-row.home { background: linear-gradient(270deg, color-mix(in srgb, var(--team-glow) 6%, transparent), transparent 70%); }
+.pbp-row.away { background: linear-gradient(90deg, color-mix(in srgb, var(--team-glow) 6%, transparent), transparent 70%); }
+.pbp-row.scored { background: linear-gradient(90deg, color-mix(in srgb, var(--team-glow) 22%, transparent), color-mix(in srgb, var(--team-glow) 4%, transparent) 75%); }
+.pbp-row.marker { border-left-color: transparent; background: none; color: var(--muted); font-size: .8rem; }
+.pbp-clock { color: var(--muted); font-variant-numeric: tabular-nums; font-size: .8rem; }
+.pbp-who { display: grid; place-items: center; }
+.pbp-thumb { width: 2rem; height: 2rem; border-radius: 50%; object-fit: cover; background: radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--team-glow, #9085e9) 45%, #222), #18181b); font-size: .65rem; display: grid; place-items: center; }
+.pbp-dot { width: .55rem; height: .55rem; border-radius: 50%; background: var(--team, rgba(255, 255, 255, .2)); box-shadow: 0 0 0 2px var(--team-edge, transparent); }
+.pbp-what { min-width: 0; overflow-wrap: anywhere; }
+.pbp-name { border: 0; padding: 0; background: none; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
+.pbp-name:hover { color: var(--accent-text); text-decoration: underline; }
+.pbp-extra { color: var(--muted); } .pbp-extra .pbp-name { color: inherit; font-weight: 600; }
+.pbp-tag { margin-left: .5rem; border-radius: 999px; padding: .08rem .45rem; background: linear-gradient(90deg, rgba(255, 194, 71, .28), rgba(255, 106, 19, .2)); color: #ffd98a; font-size: .7rem; font-style: normal; font-weight: 700; white-space: nowrap; }
+.pbp-score { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; } .pbp-score b { font-weight: 600; } .pbp-score b.hot { color: var(--ink); font-weight: 800; }
+@media (max-width: 560px) {
+  .pbp-row { grid-template-columns: 2.9rem minmax(0, 1fr) auto; gap: .45rem; padding: .35rem .45rem; font-size: .84rem; }
+  .pbp-who { display: none; }
+  .pbp-tools .segmented { max-width: 100%; }
+  .pbp-player { max-width: none; flex-basis: 100%; }
+  .pbp-panel .panel-header { flex-wrap: wrap; }
+}

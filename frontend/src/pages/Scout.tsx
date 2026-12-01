@@ -94,7 +94,7 @@ export function Scout() {
   const [tab, setTab] = usePersisted<'ask' | 'similar'>('scout-tab', 'ask');
   return (
     <>
-      <PageHead title="Scout" intro={tab === 'ask' ? 'Ask in plain language and see the evidence behind it.' : 'Find players with the same statistical profile.'}><Segmented label="Tool" value={tab} options={[['ask', 'Ask a question'], ['similar', 'Find similar']]} onChange={setTab} /></PageHead>
+      <PageHead title="Scout" season={tab === 'similar'} intro={tab === 'ask' ? 'Ask in plain language and watch how the answer is found. The season comes from your question.' : 'Find players with the same statistical profile.'}><Segmented label="Tool" value={tab} options={[['ask', 'Ask a question'], ['similar', 'Find similar']]} onChange={setTab} /></PageHead>
       {tab === 'ask' ? <Chat /> : <Similar />}
     </>
   );

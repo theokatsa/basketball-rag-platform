@@ -1,0 +1,66 @@
+Live development questions: 63 of 63 pass (37 questions, 26 turns in 8 conversations).
+A development set: the system was changed until these passed (evaluation/live_questions.py).
+
+- ok   1. Most points in a game this season
+- ok   2. Who scored the most points on Christmas Day 2024?
+- ok   3. Who scored 50 points in a game this season?
+- ok   4. Most points in a losing effort
+- ok   5. Who shot the best from three with at least 200 attempts?
+- ok   6. Jalen Brunson points per game between January 1 and February 15, 2025
+- ok   7. Who made the most threes in March 2025?
+- ok   8. Who scored the most points in December 2024?
+- ok   9. Who averaged the most points after the All-Star break in 2024-25?
+- ok   10. How many games in a row did Nikola Jokic have a double-double?
+- ok   11. How many straight games did Stephen Curry make a three in 2024-25?
+- ok   12. Who had a triple-double on Christmas Day 2025?
+- ok   13. Warriors record in January 2025
+- ok   14. Lakers record when trailing at halftime
+- ok   15. What was the Thunder's record in back-to-backs?
+- ok   16. Celtics record against Western Conference teams
+- ok   17. Lakers record without LeBron James this season
+- ok   18. Celtics record in the first half of the 2024-25 season
+- ok   19. Which team had the best record in 2024-25?
+- ok   20. What was the score of the Lakers vs Warriors game on Christmas 2024?
+- ok   21. Who won the Knicks Celtics game on October 22, 2024?
+- ok   22. Results of games on March 1, 2025
+- ok   23. When was the last time the Lakers beat the Celtics?
+- ok   24. Who won the 2025 NBA championship?
+- ok   25. Who won the 2024 Finals?
+- ok   26. How did the Knicks do in the 2025 playoffs?
+- ok   27. Which teams played in the 2025 play-in?
+- ok   28. Who hit the game-winner in the Pacers Cavaliers game on May 6, 2025?
+- ok   29. What was the longest made shot of 2024-25?
+- ok   30. Who scored the most points in a game in 2023-24?
+- ok   31. Who scored 70 points in a game in 2023-24?
+- ok   32. Which teams played in the 2024 play-in?
+- ok   33. Who scored the most points in the 2024 playoffs?
+- ok   34. Who hit the game-winner in the Nuggets Lakers game on April 22, 2024?
+- ok   35. Which teams played in the 2026 play-in?
+- ok   36. Who won the 2026 NBA championship?
+- ok   37. Who scored the most points in the 2026 playoffs?
+- ok   c1.1. Who scored the most points in the 2025 playoffs?
+- ok   c1.2. How many assists did he have?
+- ok   c1.3. And in the regular season?
+- ok   c1.4. What about Jalen Brunson?
+- ok   c2.1. What was the score of the Lakers Celtics game on January 23, 2025?
+- ok   c2.2. Who scored the most points in that game?
+- ok   c2.3. What was the largest lead?
+- ok   c3.1. Who leads the league in rebounds?
+- ok   c3.2. How old is he?
+- ok   c3.3. What about the second one?
+- ok   c4.1. Which team has the best record this season?
+- ok   c4.2. How did they do at home?
+- ok   c4.3. What did I ask before?
+- ok   c5.1. Who won the 2024 Finals?
+- ok   c5.2. Who scored the most points in the Finals?
+- ok   c5.3. And in the conference finals?
+- ok   c6.1. Who won the 2026 Finals?
+- ok   c6.2. Who scored the most points in the Finals?
+- ok   c6.3. And in the conference finals?
+- ok   c7.1. Most points by a team in one quarter
+- ok   c7.2. who scored those points for the heat?
+- ok   c7.3. and the hornets?
+- ok   c7.4. who scored the most points in that game?
+- ok   c8.1. Who scored the most points in a game this season?
+- ok   c8.2. who else scored for his team in that game?
+- ok   c8.3. how many rebounds did he have in that game?

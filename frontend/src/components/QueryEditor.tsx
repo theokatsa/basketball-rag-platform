@@ -8,14 +8,22 @@ type Op = '>=' | '>' | '<=' | '<' | '==';
 export type Condition = { stat: string; basis: Basis; op: Op; value: number };
 export type Measure = { stat: string; basis: 'per_game' | 'total' | 'per_36'; plus: string[]; divide_by: string | null; multiply: number };
 export type StatQuery = {
-  answerable: boolean; reason: string | null; restated: string; topic: 'season' | 'single_game' | 'game_count' | 'roster' | 'other'; entity: 'player' | 'team';
+  answerable: boolean; reason: string | null; restated: string; topic: 'season' | 'single_game' | 'game_count' | 'roster' | 'opinion' | 'other'; entity: 'player' | 'team';
   players: string[]; teams: string[]; on_teams: string[]; opponents: string[]; positions: string[]; conference: 'East' | 'West' | null; rookies: boolean;
   home: boolean | null; won: boolean | null; months: number[]; last_games: number | null; conditions: Condition[]; measure: Measure | null;
   operation: 'rank' | 'value' | 'count' | 'average' | 'sum' | 'list' | 'compare'; order: 'highest' | 'lowest'; limit: number;
   /** Only on the live site, where the database holds several seasons. */
   season?: string | null; season_type?: 'regular' | 'playoffs' | 'playin'; span?: Span; seasons?: string[];
   roster?: 'teammates' | 'former_teammates' | 'teams' | 'changed_teams' | 'played_for' | null;
+  part?: Part;
+  /** Only the games on these days (YYYY-MM-DD): a follow-up about one game. */
+  dates?: string[];
 };
+type Part = 'game' | 'q1' | 'q2' | 'q3' | 'q4' | 'first_half' | 'second_half' | 'overtime' | 'clutch' | 'last_2_minutes' | 'any_quarter';
+const PARTS: [Part, string][] = [
+  ['game', 'Whole game'], ['q1', '1st quarter'], ['q2', '2nd quarter'], ['q3', '3rd quarter'], ['q4', '4th quarter'], ['first_half', '1st half'], ['second_half', '2nd half'],
+  ['overtime', 'Overtime'], ['clutch', 'Clutch (last 5 min, within 5)'], ['last_2_minutes', 'Last 2 min, within 5'], ['any_quarter', 'Any single quarter (teams)'],
+];
 type Span = 'one' | 'each' | 'all' | 'change';
 const SPANS: [Span, string][] = [['one', 'One season'], ['each', 'Each season'], ['all', 'Seasons added up'], ['change', 'Change between two']];
 const ROSTER_WORDS: Record<string, string> = { teammates: 'teammates', former_teammates: 'former teammates', teams: 'teams played for', changed_teams: 'players who changed teams during a season', played_for: 'players who played for every team named' };
@@ -58,6 +66,10 @@ export function QueryEditor({ query, busy, onRun }: { query: StatQuery; busy: bo
     const who = [...draft.players, ...draft.on_teams, ...draft.teams];
     return <div className="query-editor"><p className="qe-note">Read as a roster question: {ROSTER_WORDS[draft.roster ?? 'teammates']}{who.length ? ` (${who.join(', ')})` : ''}, {draft.seasons?.length ? draft.seasons.join(', ') : draft.season ?? 'every season held'}. Counted from the box scores of every game.</p></div>;
   }
+  if (draft.topic === 'opinion') {
+    const who = [...draft.players, ...draft.teams];
+    return <div className="query-editor"><p className="qe-note">Read as a judgement{who.length ? ` about ${who.join(', ')}` : ''}: the answer is a view argued from the numbers in the sources below, not a calculated fact.</p></div>;
+  }
   const multi = draft.span !== undefined;
   const held = (seasonList?.seasons ?? []).map((x) => x.season).sort();
   const span = draft.span ?? 'one';
@@ -95,6 +107,11 @@ export function QueryEditor({ query, busy, onRun }: { query: StatQuery; busy: bo
         <select className="control-input" aria-label="Players or teams" value={draft.entity} onChange={(e) => set({ entity: e.target.value as StatQuery['entity'], measure: null, conditions: [] })}>
           <option value="player">Players</option><option value="team">Teams</option>
         </select>
+        {multi && (
+          <select className="control-input" aria-label="Part of the game" value={draft.part ?? 'game'} onChange={(e) => set({ part: e.target.value as Part })}>
+            {PARTS.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+          </select>
+        )}
       </div>
       {names.length > 0 && (
         <div className="qe-row">
@@ -117,6 +134,7 @@ export function QueryEditor({ query, busy, onRun }: { query: StatQuery; busy: bo
         <select className="control-input" aria-label="Home or away" value={triple(draft.home)} onChange={(e) => set({ home: fromTriple(e.target.value) })}><option value="any">Home and away</option><option value="yes">At home</option><option value="no">On the road</option></select>
         <select className="control-input" aria-label="Wins or losses" value={triple(draft.won)} onChange={(e) => set({ won: fromTriple(e.target.value) })}><option value="any">Wins and losses</option><option value="yes">In wins</option><option value="no">In losses</option></select>
         {draft.opponents.map((t) => <button type="button" key={t} className="chip qe-chip" aria-label={`Remove ${t}`} onClick={() => set({ opponents: draft.opponents.filter((x) => x !== t) })}>vs {t}<CloseIcon /></button>)}
+        {(draft.dates ?? []).map((d) => <button type="button" key={d} className="chip qe-chip" aria-label={`Remove the day ${d}`} onClick={() => set({ dates: (draft.dates ?? []).filter((x) => x !== d) })}>on {new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}<CloseIcon /></button>)}
       </div>
       <div className="qe-block">
         <span className="qe-label">Conditions</span>

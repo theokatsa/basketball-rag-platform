@@ -4,7 +4,7 @@ import { KIND_LABEL, setScope, useSeasonView } from '../season';
 import { playedIn, scopeRow, SeasonHistory } from './SeasonHistory';
 import { useApp } from '../AppContext';
 import { formatStat, qualifies, statByKey, minGames } from '../stats';
-import type { Fit, Matchup, PlayerDetailData, SeasonWeight, SimilarPlayerResult } from '../types';
+import type { Fit, Matchup, PartStat, PlayerDetailData, SeasonWeight, SimilarPlayerResult } from '../types';
 import { useApi } from '../useApi';
 import { teamVars } from '../teamColors';
 import { fractionPct, radarMetrics, rankLabel } from '../utils';
@@ -74,6 +74,60 @@ function Strengths({ detail }: { detail: PlayerDetailData }) {
           </div>
         </div>
       </div>
+    </section>
+  );
+}
+
+const PART_ROWS: [string, string][] = [['q1', '1st quarter'], ['q2', '2nd quarter'], ['q3', '3rd quarter'], ['q4', '4th quarter'], ['overtime', 'Overtime'], ['first_half', '1st half'], ['second_half', '2nd half'], ['clutch', 'Clutch'], ['last_2_minutes', 'Last 2 min, close']];
+const pct = (made: number, tried: number) => (tried ? `${((100 * made) / tried).toFixed(1)}%` : '–');
+const each = (v: number, games: number, digits = 1) => (games ? (v / games).toFixed(digits) : '–');
+
+/** Quarters, halves, overtime and clutch time: NBA.com's splits when loaded, else field goals from the shot chart. */
+function GameParts({ playerId, shots, games }: { playerId: number; shots: PlayerDetailData['shots']; games: number }) {
+  const { data, error } = useApi<PartStat[]>(`/players/${playerId}/parts`);
+  const view = useSeasonView();
+  const parts = new Map((data ?? []).map((p) => [p.part, p]));
+  const fromShots = useMemo(() => {
+    const out = new Map<number, { made: number; tried: number; points: number }>();
+    for (const s of shots ?? []) {
+      const key = Math.min(s.period, 5);
+      const row = out.get(key) ?? { made: 0, tried: 0, points: 0 };
+      row.tried += 1;
+      if (s.shot_made) { row.made += 1; row.points += s.shot_type.startsWith('3') ? 3 : 2; }
+      out.set(key, row);
+    }
+    return out;
+  }, [shots]);
+  if (error) return null;
+  const loaded = parts.size > 0;
+  const clutch = parts.get('clutch');
+  return (
+    <section className="panel wide parts-panel">
+      <div className="panel-header"><div><h2>By quarter and in the clutch</h2><p>{loaded ? `${view.long}, NBA.com's quarter and clutch splits. Per game: over the games he played in that part.` : `${view.long}: field goals from the shot chart. Free throws and clutch time appear once NBA.com's splits are loaded.`}</p></div></div>
+      {loaded && clutch && (
+        <div className="parts-tiles">
+          <div><span>Clutch points</span><b>{each(clutch.points, clutch.gp)}</b><small>per game, {clutch.points} in {clutch.gp} games</small></div>
+          <div><span>Clutch shooting</span><b>{pct(clutch.fgm, clutch.fga)}</b><small>{clutch.fgm}/{clutch.fga} FG, {clutch.tpm}/{clutch.tpa} 3P, {clutch.ftm}/{clutch.fta} FT</small></div>
+          <div><span>Clutch plus/minus</span><b className={clutch.plus_minus >= 0 ? 'up' : 'down'}>{clutch.plus_minus > 0 ? '+' : ''}{clutch.plus_minus}</b><small>{clutch.minutes.toFixed(0)} clutch minutes, {clutch.won}-{clutch.lost} in those games</small></div>
+        </div>
+      )}
+      {!data ? <Loading height="12rem" /> : loaded ? (
+        <div className="answer-table-wrap">
+          <table className="answer-table parts-table">
+            <thead><tr><th scope="col">Part</th><th scope="col" className="num">Games</th><th scope="col" className="num">Min</th><th scope="col" className="num">Pts</th><th scope="col" className="num">Reb</th><th scope="col" className="num">Ast</th><th scope="col" className="num">FG%</th><th scope="col" className="num">3P%</th><th scope="col" className="num">FT%</th><th scope="col" className="num">+/−</th></tr></thead>
+            <tbody>{PART_ROWS.filter(([k]) => parts.has(k)).map(([k, label]) => { const p = parts.get(k)!; return (
+              <tr key={k} className={k === 'clutch' || k === 'last_2_minutes' ? 'parts-clutch' : undefined}><th scope="row">{label}</th><td className="num">{p.gp}</td><td className="num">{each(p.minutes, p.gp)}</td><td className="num"><b>{each(p.points, p.gp)}</b></td><td className="num">{each(p.reb, p.gp)}</td><td className="num">{each(p.ast, p.gp)}</td><td className="num">{pct(p.fgm, p.fga)}</td><td className="num">{pct(p.tpm, p.tpa)}</td><td className="num">{pct(p.ftm, p.fta)}</td><td className="num">{each(p.plus_minus, p.gp)}</td></tr>
+            ); })}</tbody>
+          </table>
+        </div>
+      ) : shots == null ? <Loading height="10rem" /> : fromShots.size ? (
+        <div className="parts-bars">
+          {[1, 2, 3, 4, 5].filter((n) => fromShots.has(n)).map((n) => { const r = fromShots.get(n)!; const most = Math.max(...[...fromShots.values()].map((x) => x.points)); return (
+            <div key={n}><span>{n <= 4 ? `Q${n}` : 'OT'}</span><i><em style={{ width: `${(100 * r.points) / (most || 1)}%` }} /></i><b>{each(r.points, games)}</b><small>{pct(r.made, r.tried)} FG</small></div>
+          ); })}
+          <p className="radar-note">Field-goal points per game by quarter ({games} games). Free throws are not in the shot chart.</p>
+        </div>
+      ) : <p className="status">No shots recorded in the {view.long}.</p>}
     </section>
   );
 }
@@ -254,6 +308,7 @@ export function PlayerDetail({ detail, loading, error, onBack, onRetry }: Props)
 
       <div className="detail-grid">
         {section === 'overview' && <Strengths detail={detail} />}
+        {section === 'overview' && latest && <GameParts playerId={player.id} shots={shots} games={latest.games_played} />}
         {section === 'seasons' && <SeasonHistory stats={stats} />}
         {section === 'shots' && <section className="panel wide"><div className="panel-header"><div><h2>Shot chart</h2></div></div>{shots ? <ShotChart shots={shots} /> : <span className="skeleton" style={{ height: '30rem' }} />}</section>}
         {section === 'games' && (logs ? <GameLogs logs={logs} /> : <section className="panel wide"><span className="skeleton" style={{ height: '20rem' }} /></section>)}

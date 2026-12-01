@@ -39,7 +39,7 @@ _SEASON_TYPE = {"playoffs": "Playoffs", "playin": "PlayIn"}  # the NBA's name, i
 # Tables that have a postseason_<table> copy. Others (games, player_game_logs, documents, vectors)
 # hold the regular season only.
 POSTSEASON_TABLES = {"player_season_stats", "player_advanced_stats", "player_box_scores", "team_box_scores",
-                     "team_period_scores", "player_matchups", "player_pairs", "shot_charts"}
+                     "team_period_scores", "player_matchups", "player_pairs", "shot_charts", "player_part_stats", "team_part_stats"}
 
 
 def kind_of_game(game_id: str) -> str:
@@ -107,13 +107,30 @@ def pin_season(season: str, kind: str = "regular") -> None:
     _default, _pinned = Scope(season, kind), True
 
 
+_request_pin: ContextVar[Scope | None] = ContextVar("request_pin", default=None)
+
+
 def chat_seasons() -> tuple[list[str], bool]:
     """The seasons the chat may answer about, and whether it knows the playoffs and the play-in.
-    Pinned (an evaluation): the one season, regular season only, so questions about other seasons
-    or the playoffs are declined exactly as when the frozen test sets were labelled."""
+    Pinned (an evaluation, or one request in test mode): the one season, regular season only, so questions
+    about other seasons or the playoffs are declined exactly as when the frozen test sets were labelled."""
     if _pinned:
         return [_default.season], False
+    if (pinned := _request_pin.get()) is not None:
+        return [pinned.season], False
     return list(SEASONS), True
+
+
+@contextmanager
+def pin_request(season: str):
+    """One request answered as an evaluation answers it (the Scout page's test mode): that season's regular
+    season only, with the single-season reader. Unlike pin_season, the rest of the process is untouched."""
+    token = _request_pin.set(Scope(season))
+    try:
+        with use_scope(season):
+            yield scope()
+    finally:
+        _request_pin.reset(token)
 
 
 def make_scope(season: str | None = None, kind: str | None = None) -> Scope:
