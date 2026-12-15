@@ -87,4 +87,10 @@ CHATS = [
     ("c8", [("Who scored the most points in a game this season?", ["Bam Adebayo", "83"]),
             ("who else scored for his team in that game?", ["Miami Heat", "Simone Fontecchio 18"]),
             ("how many rebounds did he have in that game?", ["9 rebounds"])], "sql"),
+    # 2026-12-16, from a real conversation: follow-ups after seasons side by side, and conditions kept across seasons
+    ("c9", [("Was Devin Booker better this season or last season?", ["25.6 → 26.1 points", "75 and 64 games"]),
+            ("And at home?", ["Devin Booker at home", "24.3 → 25.8 points", "38 and 30 games"]),
+            ("How has Devin Booker's scoring changed over the years at home?", ["25.1 in 2023-24", "24.3 in 2024-25", "25.8 in 2025-26", "+0.7"]),
+            ("And in the playoffs?", ["at home in the playoffs", "36.0 in 2023-24", "20.0 in 2025-26", "no games in 2024-25"])],
+     "sql (player_box_scores by season, home games; postseason_player_box_scores joined to home team rows: 2 games 36.0 in 2023-24, 2 games 20.0 in 2025-26)"),
 ]

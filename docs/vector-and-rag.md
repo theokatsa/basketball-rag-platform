@@ -1224,3 +1224,170 @@ for about 28. The misses were general gaps, all fixed, so those questions are de
 - **A new season needs a rebuild:** run `python scripts/build_plays.py` after its play-by-play is downloaded.
 - **Memory use.** The play index takes about 25 MB per season in memory, loaded the first time a play question asks
   for that season.
+
+## 30. Scout again: matches checked on everything, and two answer fixes (2026-12-13)
+
+### 30.1 A false alarm in the ownership check
+
+Part 18's check gives each number to the player or team named last before it. A player document says "Nikola Jokić is
+a center who played 65 games **for the Denver Nuggets** … net rating +10.8", so +10.8 went to the Nuggets, and a
+correct answer ("Jokić had a net rating of +10.8 versus Embiid's +5.8") was flagged in red as giving the Nuggets'
+number to Jokić. Now a team named only as where someone plays ("for the", "with the", "of the", "on the") does not
+take over the numbers after it, and the digits inside a name ("76ers") are not read as a number
+(`grounding.attributed`, two tests in `tests/test_grounding.py`). Re-checked, that answer has 12 numbers and none
+flagged. This changes the "right owner" measure of `run_generation.py` (part 18), which has not run yet, so no
+reported number moves. The first-number comparison of the two readers (`lead`, part 19) changes only when a team name
+with digits comes first and no name is found, which no reported result depended on.
+
+The chat also showed citations written as "[2, 3]" as plain text; they are now two source buttons.
+
+### 30.2 What the learned similarity model does not see
+
+The learned model (parts 9 and 23) compares 42 numbers from box scores and shots: role, scoring, touch, shot
+selection, playmaking, rebounding and defense. Its defense is only steals, blocks and fouls. The database holds more,
+and a scout asks about it. `app/services/aspects.py` measures five more aspects for every player of the season:
+
+| Aspect | Numbers | From |
+|---|---|---|
+| Size | height, weight | player profiles |
+| Impact | net, offensive and defensive rating on court, PIE, plus-minus per 36 | advanced stats, box scores |
+| Matchup defense | height and usage of the players he guards, points allowed per 100 possessions above those players' usual, opponents' FG% against their usual | man-to-man matchups, advanced stats |
+| Clutch | clutch minutes per game, clutch points per 36, clutch true shooting | NBA.com clutch splits |
+| Consistency | scoring swing and game-score swing from game to game, minutes swing | every game log |
+
+Each number becomes a z-score against the season's qualified players (10 games, 8 minutes a game). Numbers on little
+evidence are pulled toward the league: points allowed with a prior of 300 possessions, clutch shooting with 20
+attempts, clutch scoring with 30 minutes. A swing is the standard deviation over the average plus 5, so a player who
+averages 2 points is not "unsteady" for scoring 6 once.
+
+**They are not part of the learned model, on purpose.** Nothing in them is trained. The model's weights were fitted so
+a player finds his own next season (part 23), and that test cannot judge these aspects fairly: a player is as tall
+next season, so adding height would raise the score without making matches better. Adding them to the model would
+need another test, for example people judging matches (the "is this a good match?" votes, part 15).
+
+### 30.3 Checking a match on everything, and choosing what must match
+
+Every match on Scout's Find similar now shows twelve closeness bars: the model's seven areas and the five aspects,
+each as exp(−mean squared z gap / 2), the same measure the model's areas used before. The model's closest and most
+different numbers are shown next to each other, and so are the five aspects' numbers. Jalen Brunson's nearest match is
+Jamal Murray at 74%: they guard players of the same size (6′5.7″ on average) and are 88% alike on matchup defense,
+but Brunson lets his men shoot 3.6 points better than usual while Murray holds them to their usual, and they are 57%
+alike in clutch time.
+
+"Choose what must match" searches on any mix of the twelve. The distance is the mean of the chosen aspects' mean
+squared gaps, so each aspect counts the same however many numbers it has (shot selection has 24, size 2), and a search
+on one aspect ranks by exactly the closeness shown. A player measured on fewer than half of the chosen aspects is
+left out. These scores run higher than the learned ones (a typical pair scores about 10% there), because matching two
+areas is easier than matching 42 numbers; the page says so. The "is this a good match?" vote is offered only for the
+learned searches, so the votes stay about the model.
+
+The aspects describe one season, the regular season of the year picked, while the model can blend seasons (part 23).
+The 470 qualified players of 2025-26 take about 12 s to measure on a cold start; the server measures them at start-up,
+and a search then takes about 0.1 s.
+
+### 30.4 The chat page
+
+The question box now sits at the foot of the panel and the thread scrolls under it, instead of floating over a short
+answer. The six starter questions name their kind (players, head to head, single plays, streaks, playoffs, team
+building) and are taken from questions the live development set checks (part 29). Conversations are grouped by day,
+and fold away above the chat on a phone.
+
+## 31. Next-season projections, and seasons side by side in the chat (2026-12-15)
+
+### 31.1 Projecting a player's next season
+
+Young talent said "projections need earlier seasons; only 2024-25 is loaded". Three seasons are held now, so
+`training/train_projections.py` projects every player's next regular season: minutes, points, rebounds, assists,
+true shooting and Game Score per game, each with a likely range.
+
+**Data.** Every player with at least 20 games in a season who played in the next one. Three seasons give two pairs:
+2023-24 → 2024-25 (390 players) for training and 2024-25 → 2025-26 (409 players) for the test, which is never used to
+fit or to choose anything.
+
+**Method.** A ridge regression predicts the *change* from this season to the next, from this season's per-game
+numbers, true shooting, Game Score, usage, PIE, games, age and age squared. Predicting the change makes "nothing
+changes" the starting point; the model learns what moves players: the young improve, the older fall back, and an
+unusually good or bad season drifts back towards the player's normal level. A per-game number from a handful of games
+is noise, so a player's weight grows with next season's games (true shooting: next season's shot attempts). Ridge's
+strength, and ridge against a gradient-boosted tree model, were chosen by 5-fold cross-validation on the training pair
+alone; ridge won on all six numbers.
+
+**Ranges.** The cross-validation errors on the training pair (out of fold) give the 10th and 90th percentile of
+"actual − projected", separately for players aged 24 or under and for the rest. A projection's range is the
+projection plus those two errors: meant as an 80% range.
+
+**Test (2024-25 → 2025-26, weighted mean absolute error per game).**
+
+| | Model | Same as this season | Same + average change for the age | Real number inside the range |
+|---|---|---|---|---|
+| Minutes | 4.03 | 4.46 | 4.43 | 76% |
+| Points | 2.63 | 2.86 | 2.86 | 75% |
+| Rebounds | 0.88 | 0.94 | 0.94 | 74% |
+| Assists | 0.71 | 0.72 | 0.73 | 78% |
+| True shooting | 3.42 | 3.77 | 4.04 | 80% |
+| Game Score | 2.17 | 2.32 | 2.30 | 70% |
+
+The model beats both baselines on every number. The gain is real but modest (8–10% on points and true shooting, 3%
+on assists); for players aged 24 or under, assists are no better than "no change" (0.75 against 0.75), and the
+age baseline is slightly better there (0.71). The ranges are too narrow: 70–80% of real numbers fell inside instead of
+80%, worst for Game Score. They were not widened afterwards, because that would tune on the test; the page calls
+them "likely ranges" and prints the test result under them. A projection assumes the player plays next season:
+players who left the league are not in the pairs.
+
+**On the site.** `models/projections.json` holds two views, served by `GET /players/projections?view=next|check`.
+*Next season*: 2025-26 projected into 2026-27 by the same method refitted on both pairs (ranges from out-of-fold
+errors on both pairs, folds split by player so nobody is trained and tested at once). *Check last year's*: the test
+model's projections for 2025-26 beside what really happened. Young talent shows the projection of the ranked number
+(Game Score for rankings that are not projected) in the table, and the four biggest projected jumps among the players
+shown; checking, it counts how many of the players shown landed in range and compares the average miss with "no
+change". Results: `evaluation/results/projections.json`.
+
+### 31.2 Seasons side by side in the chat
+
+Part 23 made questions about one statistic across seasons answerable ("Brunson's points in each season", "did Jokić's
+assists go up?"). A whole season against another was not: "Was Tatum better this season or last season?" retrieved
+documents of one season and said last season was missing, and "Compare Brunson's 2023-24 and 2025-26 seasons" was
+declined with "the database covers 2023-24 only", because the word-matching reader took the first season it read as
+the question's season.
+
+`app/services/season_compare.py` reads the seasons and kinds of games a question names, in its order: "2024-25",
+"this season", "last season" (or "this season or last"), "two seasons ago", "the 2024 playoffs" (the season ending in
+2024), with "playoffs", "play-in" or "regular season" next to each, or said once for all ("better in the playoffs this
+season or last season"); one season with "regular season and playoffs" compares the two. With two or more sides and a
+comparing word it answers for one player, one team, or one player per season in order ("Tatum's 2023-24 season with
+Brown's 2024-25 season"). Each side is counted inside its own scope from the box scores the season pages use, so
+every number matches them; the answer has a table (games, minutes, points … true shooting, Game Score, plus-minus,
+net rating, usage), the seasons oldest first, and a verdict that says what "better" is judged on: Game Score per game,
+per 36 minutes when minutes moved by 4 or more, with a warning when a side has few games (under 20 in a regular season,
+under 6 in the playoffs); for teams, winning percentage and average margin. A statistic named in the question leads
+the answer ("Wembanyama, points per game: 21.4 in 2023-24 and 25.0 in 2025-26 (+3.6)").
+
+It is a rules-first topic (part 29): the structured query has no field for it, so the language model is not asked,
+and no prompt or schema changed. An evaluation pins one season, where `wanted` is false, so no reported result moves
+(`tests/test_season_compare.py`, 10 tests, includes that guarantee).
+
+### 31.3 Follow-ups and narrowed games across seasons (2026-12-16)
+
+A conversation on the site showed three faults, all in the word-matching reader's path across seasons:
+
+1. **"And at home?" lost the question before.** The follow-up rule for "the last question again, for these games"
+   read the games after the opener, but the opener pattern takes "and at" as one word ("and at the Celtics game"),
+   so "And at home?" left "home?" and never matched; the question fell through to a generic rewrite about the
+   current season. The games are now read after the opener's first word (`conversation.SLICE_LEAD`/`SLICE`, which
+   also know months and "the last 10 games"). After seasons side by side, "and in the playoffs?" keeps the seasons
+   and changes the games, and "what about 2023-24?" adds a season, instead of dropping the season words.
+2. **"At home" was dropped across seasons.** `rag_service._across_query` built the structured query without the
+   games the question kept, so "How has Booker's scoring changed over the years at home?" answered with his whole
+   seasons. It now carries home or away, wins or losses, opponents, months and the last games, all of which
+   `query_executor` already counts per season. Narrowings tied to one season's dates (after the All-Star break, a
+   day, rest, a playoff round, a situation) are declined with what can be asked instead, never silently dropped.
+   The season comparison (31.2) keeps the same games in every season; ratings published only for whole seasons
+   (net rating, usage) are left blank then.
+3. **"Over the years" meant the last two seasons.** It now means every season held, with each season listed and the
+   change from the first to the last he played (`season_span._change_over`). A change is the difference of the
+   numbers as shown: "25.6 to 26.1" is +0.5, where it used to print the unrounded +0.4.
+
+The answer's season badge names every season counted. Checked by SQL: Booker's home playoff games were 2 at 36.0
+points in 2023-24 and 2 at 20.0 in 2025-26, and none in 2024-25 (the Suns missed the playoffs), as the chat answers.
+The conversation is in the live development set (c9; 67 of 67), and the 63 earlier answers are unchanged word for
+word. Evaluation is pinned to one season and reaches none of this.

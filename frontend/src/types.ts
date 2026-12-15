@@ -5,7 +5,11 @@ export type PlayerProfile = { position: string | null; age: number | null; heigh
 export type GameLog = { player_id: number; game_id: number | null; oreb: number; dreb: number; pf: number; won: boolean; team_points: number; opponent_points: number; opponent_id: number; season: string; minutes: string; points: number; rebounds: number; assists: number; steals: number; blocks: number; turnovers: number; field_goals_made: number; field_goals_attempted: number; three_pointers_made: number; three_pointers_attempted: number; free_throws_made: number; free_throws_attempted: number; plus_minus: number | null; nba_game_id: string | null; game_date: string | null; opponent: string | null; is_home: boolean | null };
 export type ShotRecord = { player_id: number; nba_game_id: string; season: string; period: number; minutes_remaining: number; seconds_remaining: number; action_type: string; shot_type: string; shot_zone_basic: string; shot_zone_area: string; shot_zone_range: string; shot_distance: number; loc_x: number; loc_y: number; shot_made: boolean; game_date: string | null; matchup: string };
 export type PlayerRecord = { id: number; nba_player_id: number; full_name: string; first_name: string; last_name: string; is_active: boolean };
-export type SimilarPlayerResult = { player_id: number; full_name: string; season: string; source_text: string; similarity: number; age: number | null; position: string | null; is_active: boolean; shared_traits: string[]; archetype: string | null; areas: { label: string; closeness: number }[]; alike: TraitGap[]; apart: TraitGap[]; span?: 'seasons' | 'season'; seasons?: SeasonWeight[]; own_seasons?: SeasonWeight[] };
+export type SimilarPlayerResult = { player_id: number; full_name: string; season: string; source_text: string; similarity: number; age: number | null; position: string | null; is_active: boolean; shared_traits: string[]; archetype: string | null; role?: string | null; own_role?: string | null; areas: { label: string; closeness: number }[]; alike: TraitGap[]; apart: TraitGap[]; span?: 'seasons' | 'season'; seasons?: SeasonWeight[]; own_seasons?: SeasonWeight[]; aspects?: AspectMatch[] };
+/** Something a match can be checked or searched on: one of the learned model's areas, or an aspect it does not see. */
+export type AspectInfo = { key: string; label: string; note: string; in_model: boolean; features: number };
+/** Two players on an aspect the learned model does not see (size, impact, matchup defense, clutch, consistency). */
+export type AspectMatch = { key: string; label: string; note: string; in_model: boolean; closeness: number | null; numbers: { label: string; unit: string; own: number | null; other: number | null }[] };
 /** How much one season counts when a player is described by several. */
 export type SeasonWeight = { season: string; weight: number };
 export type TraitGap = { label: string; percent: boolean; own: number; other: number; closeness: number };
@@ -86,3 +90,19 @@ export type PlayerScore = { player_id: number; score: number; offense: number; d
 export type User = { id: number; email: string; display_name: string; created_at: string };
 export type UserState = { favorites?: number[]; groups?: Record<string, number[]>; history?: number[]; notes?: Record<number, ScoutNote> };
 export type ScoutNote = { text: string; stars: number; status: string };
+
+/** Next-season projections (training/train_projections.py): per game, [low, projected, high] of a likely range. */
+export type ProjectionKey = 'minutes' | 'points' | 'rebounds' | 'assists' | 'ts' | 'production';
+export type ProjectionBand = [number, number, number];
+export type ProjectedPlayer = { age: number; now: Partial<Record<ProjectionKey, number | null>> } & Partial<Record<ProjectionKey, ProjectionBand>>;
+export type Projections = {
+  /** next: the latest season projected into the next. check: last season's projections beside what happened. */
+  view: 'next' | 'check';
+  season: string | null;
+  next: string | null;
+  trained_on: string[];
+  test: string | null;
+  test_result: Partial<Record<ProjectionKey, { mae: { model: number; same: number; age: number }; range_80_inside: number }>>;
+  players: Record<string, ProjectedPlayer>;
+  actual: Record<string, { games: number } & Partial<Record<ProjectionKey, number | null>>> | null;
+};

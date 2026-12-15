@@ -48,6 +48,13 @@ class Attribution(unittest.TestCase):
         self.assertTrue(check("1. Shai Gilgeous-Alexander 32.7\n2. Giannis Antetokounmpo 30.4 [1]", "?", LIST, NAMES)["grounded"])
         self.assertTrue(check("The leader scored 32.7 points a game [1].", "?", LIST, NAMES)["grounded"])
 
+    def test_the_team_he_plays_for_does_not_take_his_numbers(self):
+        docs = ["Nikola Jokić is a center who played 65 games for the Denver Nuggets in 2025-26. Advanced: net rating +10.8.",
+                "Joel Embiid is a center who played 38 games with the Philadelphia 76ers in 2025-26. Advanced: net rating +5.8."]
+        names = ("Nikola Jokić", "Joel Embiid", "Denver Nuggets", "Philadelphia 76ers")
+        self.assertTrue(check("Jokić had a net rating of +10.8 versus Embiid’s +5.8 [1, 2].", "?", docs, names)["grounded"])
+        self.assertEqual(check("Jokić had a net rating of +5.8 [2].", "?", docs, names)["misattributed"], ["5.8 (Nikola Jokić)"])
+
     def test_without_names_nothing_changes(self):
         self.assertTrue(check("Jokic averaged 30.4 points [1].", "?", LIST)["grounded"])
 

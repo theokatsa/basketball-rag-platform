@@ -1,10 +1,14 @@
+import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.scope import scope, use_scope
+from app.services.aspects import compare as compare_aspects, custom_neighbours
 from app.services.insight_service import explain_similarity
+from app.services.style_model import standardise
 from app.services.league_data import people
 from app.services.retrieval import stat_neighbours
-from app.services.similarity_service import blended, explain, neighbours, neighbours_blended, table
+from app.services.similarity_service import blended, explain, neighbours, neighbours_blended, role_name, table
 from app.services.stat_vectors import SeasonVectors, describe, load_season
 from app.services.text_utils import normalize_name
 
@@ -41,10 +45,13 @@ def search_similar_players(
     team_id: int | None = None,
     kind: str = "overall",
     span: str = "seasons",
+    focus: list[str] | None = None,
 ):
-    """kind: "overall" or "style" (learned from shots and box scores) or "production" (twelve averages).
+    """kind: "overall" or "style" (learned from shots and box scores) or "production" (twelve averages),
+    or "custom": the aspects in `focus` (the model's areas and the ones it does not see, app/services/aspects.py).
     span: "seasons" compares players over every season up to this one, the latest counting most;
-    "season" this season alone. The twelve averages are always one season."""
+    "season" this season alone. The twelve averages are always one season.
+    Every match also carries `aspects`: how close the two players are on what the model does not see."""
     vectors = load_season(db, season)
     if vectors is None:
         return None
@@ -53,7 +60,9 @@ def search_similar_players(
         return None
     filters = {"min_age": min_age, "max_age": max_age, "position": position, "is_active": is_active, "team_id": team_id}
     span = "season" if kind == "production" else span
-    if kind == "production":
+    if kind == "custom":
+        found = _by_aspects(db, reference_id, focus or [], span, limit, **filters)
+    elif kind == "production":
         found = _by_production(db, vectors, reference_id, limit, **filters)
     elif span == "seasons":
         found = neighbours_blended(db, reference_id, kind, limit, **filters)
@@ -78,14 +87,47 @@ def search_similar_players(
                 "is_active": row["is_active"],
                 "shared_traits": vectors.shared_traits(reference_id, other),
                 "archetype": styles.at[other, "archetype"] if other in styles.index else None,
+                "role": role_name(styles.at[other, "archetype"]) if other in styles.index else None,
+                "own_role": role_name(styles.at[reference_id, "archetype"]) if reference_id in styles.index else None,
                 "span": span,
                 "seasons": [{"season": season, "weight": weight} for season, weight in match.get("seasons", [])],
                 "own_seasons": [{"season": season, "weight": weight} for season, weight in styles.at[reference_id, "seasons"]] if span == "seasons" and reference_id in styles.index else [],
                 **explain(db, reference_id, other, span),
                 **(explain_similarity(vectors, reference_id, other) if kind == "production" else {}),
+                "aspects": compare_aspects(db, reference_id, other),
             }
         )
     return results
+
+
+def _by_aspects(db, reference_id, focus, span, limit, min_age, max_age, position, is_active, team_id):
+    """Nearest players on the chosen aspects, over the same players and filters as the learned search."""
+    if span == "seasons":
+        frame = blended(db)
+        model_z = frame["z"]
+    else:
+        frame = table(db)
+        frame = frame[frame.qualified | (frame.player_id == reference_id)]
+        model_z = pd.Series({i: standardise(x, scope().season) for i, x in frame["x"].items()}, dtype=object)
+    if reference_id not in frame.index:
+        return []
+    with use_scope(scope().season):
+        folk = people(db)
+    pool = frame[frame.player_id != reference_id][[]].join(folk[["age", "position", "team", "is_active"]], how="inner")
+    if min_age is not None:
+        pool = pool[pool.age >= min_age]
+    if max_age is not None:
+        pool = pool[pool.age <= max_age]
+    if position and position.strip():
+        pool = pool[pool.position.str.lower().str.contains(position.strip().lower(), regex=False)]
+    if is_active is not None:
+        pool = pool[pool.is_active == is_active]
+    if team_id is not None:
+        pool = pool[pool.team == team_id]
+    found = custom_neighbours(db, reference_id, focus, model_z, pool, limit)
+    for match in found:
+        match["seasons"] = frame.at[match["player_id"], "seasons"] if "seasons" in frame.columns else []
+    return found
 
 
 def _by_production(db, vectors, reference_id, limit, min_age, max_age, position, is_active, team_id):

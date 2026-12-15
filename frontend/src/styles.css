@@ -270,6 +270,7 @@ label { position: relative; display: grid; gap: .32rem; font-size: .85rem; color
 .detail-records-table th, .detail-records-table td { padding: .55rem .65rem; text-align: left; white-space: nowrap; height: auto; font-size: .88rem; }
 .detail-records-table tbody th { color: var(--ink); position: sticky; left: 0; z-index: 2; background: var(--surface); font-weight: 600; border-bottom: 1px solid rgba(255, 255, 255, .06); }
 .detail-records-table tbody tr { animation: none; }
+.detail-records-table tbody th .player-cell-text { min-width: 6.5rem; }  /* the pinned name column keeps room for the name (and a rookie tag) when the table is squeezed on a phone */
 .rank { margin-left: .3rem; color: var(--muted); font-size: .76rem; }
 .show-more { margin-top: .8rem; }
 .shot-result { border-radius: 999px; padding: .15rem .55rem; font-size: .76rem; font-weight: 700; }
@@ -542,6 +543,8 @@ h1 { font-family: var(--font-display); font-weight: 400; letter-spacing: .03em; 
 .explorer-bar select { min-width: 150px; }
 .explorer-bar .picker { flex: 1 1 220px; }
 .scatter-scroll { overflow-x: auto; }
+.scroll-hint { display: none; }
+@media (max-width: 760px) { .scroll-hint { display: block; margin: 0 0 .4rem; color: var(--muted); font-size: .8rem; } }  /* a wide chart scrolls on a phone: say so */
 .scatter { display: block; width: 100%; min-width: 720px; }
 .scatter text { fill: var(--muted); font-size: 13px; }
 .scatter .axis { fill: var(--ink); font-weight: 700; font-size: 14px; }

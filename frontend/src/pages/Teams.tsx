@@ -140,6 +140,7 @@ export function Teams() {
               <div className="axis-pick"><Dropdown label="Up" showLabel value={upKey} options={options} onChange={setUp} search="Search statistics" /><button type="button" className="swap-button" title="Swap the two axes" aria-label="Swap the two axes" onClick={() => { setUp(acrossKey); setAcross(upKey); }}>⇄</button><Dropdown label="Across" showLabel value={acrossKey} options={options} onChange={setAcross} search="Search statistics" /></div>
               <Segmented label="Conference" value={conference} options={[['all', 'Both conferences'], ['East', 'East'], ['West', 'West']]} onChange={setConference} />
             </div>
+            <p className="scroll-hint">Swipe sideways to see the whole chart.</p>
             <div className="scatter-scroll"><div className="chart-stage">
               <svg viewBox={`0 0 ${W} ${H}`} className="scatter" role="img" aria-label={`${up.label} against ${across.label} for 30 teams`}>
                 <rect x={px(mx)} y={T} width={W - R - px(mx)} height={py(my) - T} className="quad-best" />

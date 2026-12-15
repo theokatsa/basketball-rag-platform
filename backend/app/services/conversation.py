@@ -27,6 +27,13 @@ from app.core.scope import CURRENT_SEASON, KINDS, Scope, use_scope
 from app.services import league_data as data
 
 KEEP_TURNS = 8  # memos read back for the next question
+# A question across seasons (rag_service._ACROSS_WORDS): a follow-up naming only a kind of games keeps every season
+ACROSS = re.compile(r"over the (?:years|seasons)|through the years|over time|year[- ]over[- ]year|year by year|season by season|\b(?:each|every) season\b"
+                    r"|all (?:three|the|of the) seasons|across (?:the )?seasons|(?:last|past|previous) (?:two|three|\d) seasons|\bsince 20\d\d\b", re.I)
+MONTH_WORDS = re.compile(r"(?:january|february|march|april|may|june|july|august|september|october|november|december)\b", re.I)
+SLICE_LEAD = re.compile(r"^\s*(?:and|but|ok(?:ay)?|so|also|then|now)?[,\s]*(?:(?:what|how) about|how 'bout|what of|same (?:for|with)|and for)?\s*", re.I)
+SLICE = re.compile(r"\s*(against|vs\.?|versus|at home|on the road|away|in wins|in losses|when|without|with"
+                   rf"|in {MONTH_WORDS.pattern}|in (?:the|his|their|its) (?:last|first) \d+ games)", re.I)
 LEAD = re.compile(r"^\s*(?:and|but|ok(?:ay)?|so|also|then|now)?[,\s]*(?:(?:what|how) about|how 'bout|what of|same (?:for|with)|and for|and in|and on|and at|and)\s+", re.I)
 HE = re.compile(r"\b(?:he|him|himself|she|her|this player|that player|the same player)\b", re.I)
 HIS = re.compile(r"\b(?:his|her)\b", re.I)
@@ -310,10 +317,24 @@ def resolve(db, question: str, memory: list[dict] | None) -> tuple[str, list[str
     # "and in the playoffs?", "what about last season?": the last question again, in other games
     rest = LEAD.sub("", text)
     if TIME_ONLY.match(rest.strip()) and not players and not teams:
+        from app.services import season_compare
+        if season_compare.wanted(last["understood"]):  # after seasons side by side: keep them, change the games or add a season
+            when = TIME_ONLY.match(rest.strip())["when"]
+            before = last["understood"].rstrip(" ?.!")
+            if NAMES_A_KIND.search(when) and not NAMES_A_YEAR.search(when):
+                before = re.sub(r"\s*\b(?:in |during )?(?:the )?(?:regular season|playoffs|play-?in|postseason)\b", "", before, flags=re.I).rstrip()
+                text = f"{before} in the {re.sub(r'^(?:the )?', '', when, flags=re.I)}?"
+                notes.append(f"The seasons compared before, in the {re.sub(r'^(?:the )?', '', when, flags=re.I)}")
+            else:
+                text = f"{before} or {when}?"
+                notes.append(f"The seasons compared before, and {when}")
+            return text, notes
         before = SEASON_WORDS.sub("", last["understood"]).strip().rstrip(" ?.")
         when = TIME_ONLY.match(rest.strip())["when"]
         names_kind, names_year = bool(NAMES_A_KIND.search(when)), bool(NAMES_A_YEAR.search(when))
-        if names_kind and not names_year:  # "and in the regular season?" after the 2024-25 playoffs: the 2024-25 regular season
+        if names_kind and not names_year and ACROSS.search(last["understood"]):  # "over the years", then "and in the playoffs?": every season's playoffs
+            when = re.sub(r'^(?:the )?', 'the ', when, flags=re.I)
+        elif names_kind and not names_year:  # "and in the regular season?" after the 2024-25 playoffs: the 2024-25 regular season
             when = f"the {last['season']} {re.sub(r'^(?:the )?(?:20\d\d )?', '', when, flags=re.I)}"
         elif names_year and not names_kind and last["kind"] != "regular":  # "and in 2024?" after the playoffs: those playoffs
             when = f"the {when} {KIND_WORDS[last['kind']]}"
@@ -323,8 +344,11 @@ def resolve(db, question: str, memory: list[dict] | None) -> tuple[str, list[str
         notes.append(f"The question before, for {when}")
         return text, notes
 
-    # "and against the Celtics?", "what about at home?": the last question again, for those games
-    if (m := re.match(r"\s*(against|vs\.?|versus|at home|on the road|away|in wins|in losses|when|without|with)\b", rest, re.I)) and LEAD.search(text) and not players and last["understood"]:
+    # "and against the Celtics?", "what about at home?", "and at home?": the last question again, for those games.
+    # LEAD takes "and at" / "and in" as one opener, so the games are read after the opener's first word only.
+    games_rest = SLICE_LEAD.sub("", text)
+    if (m := SLICE.match(games_rest)) and LEAD.search(text) and not players and last["understood"]:
+        rest = games_rest
         before = last["understood"].rstrip(" ?.!")
         if m[1].lower() in ("against", "vs", "vs.", "versus"):  # another opponent replaces the one before
             before = re.sub(r"\s*\b(?:against|vs\.?|versus)\s+(?:the\s+)?(?:[A-Z0-9][\w.'-]*\s?){1,4}", " ", before).rstrip()
@@ -332,6 +356,10 @@ def resolve(db, question: str, memory: list[dict] | None) -> tuple[str, list[str
             before = re.sub(r"\s*\b(?:at home|on the road|away(?: from home)?)\b", "", before).rstrip()
         elif m[1].lower() in ("in wins", "in losses"):
             before = re.sub(r"\s*\bin (?:wins|losses)\b", "", before).rstrip()
+        elif m[1].lower().startswith("in ") and MONTH_WORDS.search(m[1]):  # "and in March?" after "in December"
+            before = re.sub(rf"\s*\bin {MONTH_WORDS.pattern}", "", before, flags=re.I).rstrip()
+        elif re.match(r"in (?:the|his|their|its) (?:last|first)", m[1], re.I):
+            before = re.sub(r"\s*\bin (?:the|his|their|its) (?:last|first) \d+ games\b", "", before, flags=re.I).rstrip()
         text = f"{before} {rest.strip().rstrip('?')}?"
         notes.append("The question before, for these games")
         players, teams = _named(db, text)

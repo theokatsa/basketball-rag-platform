@@ -28,6 +28,18 @@ class Memory(unittest.TestCase):
     def resolve(self, question: str, *memos: dict) -> str:
         return conversation.resolve(None, question, list(memos))[0]
 
+    def test_and_at_home_keeps_the_question_before(self):
+        # "and at" is one opener for LEAD; the games ("at home") must still be read (2026-12-16)
+        last = memo(understood="Jayson Tatum points per game", named_players=["Jayson Tatum"], players=["Jayson Tatum"], stat="points")
+        self.assertEqual(self.resolve("And at home?", last), "Jayson Tatum points per game at home?")
+        self.assertEqual(self.resolve("and in wins?", last), "Jayson Tatum points per game in wins?")
+
+    def test_follow_ups_keep_seasons_compared(self):
+        last = memo(understood="Was Jayson Tatum better this season or last season?", named_players=["Jayson Tatum"], players=["Jayson Tatum"])
+        self.assertEqual(self.resolve("And at home?", last), "Was Jayson Tatum better this season or last season at home?")
+        self.assertEqual(self.resolve("And in the playoffs?", last), "Was Jayson Tatum better this season or last season in the playoffs?")
+        self.assertEqual(self.resolve("What about 2023-24?", last), "Was Jayson Tatum better this season or last season or 2023-24?")
+
     def test_nothing_remembered_nothing_changed(self):
         self.assertEqual(conversation.resolve(None, "How old is he?", []), ("How old is he?", []))
 

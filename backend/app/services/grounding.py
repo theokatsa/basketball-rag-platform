@@ -39,11 +39,21 @@ def _patterns(names: tuple[str, ...]) -> list[tuple[str, re.Pattern]]:
     return out
 
 
+# "played 65 games for the Denver Nuggets": the team says where he played and does not take over the
+# numbers that follow, which are still his (found 2026-12-13: a net rating flagged as the Nuggets').
+_AFFILIATION = re.compile(r"(?:\bfor|\bwith|\bof|\bon) the $")
+
+
 def attributed(text: str, names: tuple[str, ...]) -> list[tuple[str | None, str]]:
-    """Each number with the player or team named last before it ("Giannis Antetokounmpo 30.4, Nikola Jokić 29.6")."""
+    """Each number with the player or team named last before it ("Giannis Antetokounmpo 30.4, Nikola Jokić 29.6").
+    A name that only says whom someone plays for ("for the Denver Nuggets") does not become the owner."""
     plain = normalize_name(_SEASON.sub(" ", text))
-    marks = [(m.start(), 0, name) for name, rx in _patterns(names) for m in rx.finditer(plain)]
-    marks += [(m.start(), 1, m.group().replace(",", "")) for m in _NUMBER.finditer(plain)]
+    found = [(m, name) for name, rx in _patterns(names) for m in rx.finditer(plain)]
+    spans = [(m.start(), m.end()) for m, _ in found]
+    context = [(m.start(), m.end()) for m, _ in found if _AFFILIATION.search(plain[max(0, m.start() - 9):m.start()])]
+    inside = lambda at, among: any(a <= at < b for a, b in among)  # noqa: E731
+    marks = [(m.start(), 0, name) for m, name in found if not inside(m.start(), context)]
+    marks += [(m.start(), 1, m.group().replace(",", "")) for m in _NUMBER.finditer(plain) if not inside(m.start(), spans)]  # not the 76 of "76ers"
     out, current = [], None
     for _, kind, value in sorted(marks):
         if kind == 0:

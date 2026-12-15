@@ -13,7 +13,7 @@ from app.api.routes.chat_routes import router as chat_router
 from app.api.routes.season_routes import router as season_router
 from app.core.scope import CURRENT_SEASON, SEASONS, ScopeMiddleware, use_scope
 from app.db import SessionLocal, engine
-from app.services import feedback_service, history_service, similarity_service
+from app.services import aspects, feedback_service, history_service, similarity_service
 from app.services.league_data import warm
 from app.services.query_embedding_service import warm_up
 
@@ -58,6 +58,7 @@ def prepare():
                         warm(db)
             history_service.stints(db)
             similarity_service.blended(db)
+            aspects.zscores(db)  # what Scout's Find similar checks beyond the learned model
     except Exception as error:  # noqa: BLE001 - they load on first use instead
         logging.getLogger(__name__).warning("warming other seasons failed: %s", error)
 

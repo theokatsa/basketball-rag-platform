@@ -24,8 +24,24 @@ type ChatItem = { id: string; title: string; updated_at: string; turns: number }
 type StreamEvent = { type: 'step'; text: string; detail: string[] } | { type: 'text'; text: string } | { type: 'reset' } | { type: 'done'; result: Answer & { thinking?: Step[] } } | { type: 'error'; message: string };
 
 const RESULTS_KEY = 'scout-library-results';
-const STARTERS = ['Who scored the most points in the fourth quarter this season?', 'Who is better, Jokic or Embiid?', 'Who should the Lakers sign?', 'Most points by a team in one quarter'];
+/** One example of each kind of question; all of them are answered by the live site (evaluation/live_questions.py and the library). */
+const STARTERS: [string, string][] = [
+  ['Players', 'Who scored the most points in the fourth quarter this season?'],
+  ['Head to head', 'Who is better, Jokic or Embiid?'],
+  ['Single plays', 'What was the longest made shot of 2024-25?'],
+  ['Streaks', 'How many games in a row did Nikola Jokic have a double-double?'],
+  ['Playoffs', 'Who scored the most points in the 2025 playoffs?'],
+  ['Team building', 'Who should the Lakers sign?'],
+];
 const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+/** Conversations under Today, Last 7 days and Earlier, newest first as the server sends them. */
+function byAge(chats: ChatItem[]): [string, ChatItem[]][] {
+  const day = new Date(); day.setHours(0, 0, 0, 0);
+  const week = day.getTime() - 6 * 86400000;
+  const groups: [string, ChatItem[]][] = [['Today', []], ['Last 7 days', []], ['Earlier', []]];
+  for (const c of chats) { const t = new Date(c.updated_at).getTime(); groups[t >= day.getTime() ? 0 : t >= week ? 1 : 2][1].push(c); }
+  return groups.filter(([, list]) => list.length);
+}
 
 /** POST /ask/stream, read as server-sent events. */
 async function streamAsk(body: Record<string, unknown>, onEvent: (e: StreamEvent) => void, signal: AbortSignal) {
@@ -146,6 +162,8 @@ export function Chat() {
   const [busy, setBusy] = useState(false);
   const [keep, setKeep] = useState(keepsQuestions);
   const [library, setLibrary] = useState(false);
+  // The list is open beside the chat; on a phone it sits above it, so it starts folded there.
+  const [historyOpen, setHistoryOpen] = useState(() => typeof window === 'undefined' || !window.matchMedia('(max-width: 900px)').matches);
   const [testMode, setTestMode] = usePersisted('scout-test-mode', true);
   const [results, setResults] = useState<Record<string, LibraryResult>>(() => loadStored<Record<string, LibraryResult>>(RESULTS_KEY, {}));
   const fresh = useRef(new Set<string>()); // started here and not stored yet: nothing to fetch
@@ -259,16 +277,23 @@ export function Chat() {
     <div className="chat-layout">
       <aside className="chat-list" aria-label="Your conversations">
         <button type="button" className="new-chat" onClick={startNew}><PencilIcon /><span>New chat</span></button>
-        {chats.length > 0 && <h3 className="chat-list-head">Recent</h3>}
         {chats.length > 0 ? (
-          <ul>{chats.map((c) => (
-            <li key={c.id} className={c.id === active ? 'active' : ''}>
-              <button type="button" className="chat-open" aria-current={c.id === active ? 'true' : undefined} onClick={() => { fresh.current.delete(c.id); setActive(c.id); }}>
-                <b>{c.title || 'Untitled'}</b><small>{when(c.updated_at)} · {c.turns} {c.turns === 1 ? 'question' : 'questions'}</small>
-              </button>
-              <button type="button" className="icon-button small" aria-label={`Delete “${c.title}”`} onClick={() => void remove(c.id)}><CloseIcon /></button>
-            </li>
-          ))}</ul>
+          <details className="chat-history" open={historyOpen} onToggle={(e) => setHistoryOpen((e.target as HTMLDetailsElement).open)}>
+            <summary>Your conversations <small>{chats.length}</small></summary>
+            {byAge(chats).map(([label, list]) => (
+              <div key={label} className="chat-group">
+                <h3 className="chat-list-head">{label}</h3>
+                <ul>{list.map((c) => (
+                  <li key={c.id} className={c.id === active ? 'active' : ''}>
+                    <button type="button" className="chat-open" aria-current={c.id === active ? 'true' : undefined} onClick={() => { fresh.current.delete(c.id); setActive(c.id); }}>
+                      <b>{c.title || 'Untitled'}</b><small>{when(c.updated_at)} · {c.turns} {c.turns === 1 ? 'question' : 'questions'}</small>
+                    </button>
+                    <button type="button" className="icon-button small" aria-label={`Delete “${c.title}”`} onClick={() => void remove(c.id)}><CloseIcon /></button>
+                  </li>
+                ))}</ul>
+              </div>
+            ))}
+          </details>
         ) : <p className="chat-empty">Your conversations appear here and stay after a refresh.</p>}
       </aside>
       <section className={`panel chat-main ${turns.length === 0 ? 'empty' : ''}`}>
@@ -278,21 +303,23 @@ export function Chat() {
             <h2>What do you want to know?</h2>
             <p>Name a season in the question (“last season”, “2023-24”, “in the playoffs”); without one it is about the current season.</p>
             {composer}
-            <div className="starter-grid">{STARTERS.map((q) => <button type="button" key={q} disabled={busy} onClick={() => ask(q, null)}>{q}</button>)}</div>
+            <div className="starter-grid">{STARTERS.map(([kind, q]) => <button type="button" key={q} disabled={busy} onClick={() => ask(q, null)}><small>{kind}</small><span>{q}</span></button>)}</div>
             <details className="scope-details">
               <summary>What the data covers</summary>
               <div className="scope-note"><p><b>What this covers:</b> {SCOPE}</p><p><b>Not covered:</b> {NOT_COVERED}</p></div>
             </details>
           </div>
         ) : (
-          <div className="chat-thread">
-            {turns.map((t, i) => <TurnView key={`${active}-${i}`} turn={t} latest={i === turns.length - 1} busy={busy} onAsk={(q, previous) => ask(q, previous)} onRecalculate={recalculate} />)}
-            <div ref={end} />
+          <>
+            <div className="chat-thread">
+              {turns.map((t, i) => <TurnView key={`${active}-${i}`} turn={t} latest={i === turns.length - 1} busy={busy} onAsk={(q, previous) => ask(q, previous)} onRecalculate={recalculate} />)}
+              <div ref={end} />
+            </div>
             <div className="composer-dock">{composer}</div>
-          </div>
+          </>
         )}
         <p className="keep-note">
-          Conversations are kept for you{user ? ' in your account' : ' in this browser'}; delete any of them on the left.{' '}
+          Conversations are kept for you{user ? ' in your account' : ' in this browser'}; delete any of them from your conversations.{' '}
           {keep ? 'Questions are also kept, without your name, to test how well the system understands people (never the test questions).' : 'Your questions are not kept for testing.'}{' '}
           <button type="button" className="text-button" onClick={() => { setKeep(!keep); setKeepsQuestions(!keep); }}>{keep ? 'Don’t keep them for testing' : 'Keep them again'}</button>
         </p>

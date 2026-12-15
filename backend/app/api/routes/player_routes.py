@@ -28,6 +28,7 @@ from app.services.player_service import (
     get_player_totals,
 )
 from app.services.embedding_service import get_similar_players
+from app.services.projection_service import projections
 
 router = APIRouter()
 
@@ -38,6 +39,13 @@ def read_players_directory(
     db: Session = Depends(get_db),
 ):
     return get_players_directory(db, season)
+
+
+@router.get("/players/projections")
+def read_projections(view: Literal["next", "check"] = "next"):
+    """Next-season projections (per game, with a likely range); see training/train_projections.py.
+    next: the latest season into the next one. check: last season's projections beside what happened."""
+    return projections(view)
 
 
 @router.get("/players/totals", response_model=list[PlayerTotalsResponse])

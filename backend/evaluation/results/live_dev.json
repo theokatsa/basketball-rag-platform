@@ -10,7 +10,7 @@
   "ok": true,
   "answer": "Bam Adebayo 83 points vs the Wizards on 10 March 2026 (83 points, 9 rebounds, 3 assists). Next: Luka Dončić 60 points at the Heat on 19 March 2026 (60 points, 7 rebounds, 3 assists); Nikola Jokić 56 points vs the Timberwolves on 25 December 2025 (56 points, 16 rebounds, 15 assists); Shai Gilgeous-Alexander 55 points at the Pacers on 23 October 2025 (55 points, 8 rebounds, 5 assists); Anthony Edwards 55 points at the Spurs on 17 January 2026 (55 points, 4 rebounds, 3 assists). [1]",
   "understood": "Most points in a game this season",
-  "ms": 36563
+  "ms": 109189
  },
  {
   "id": 2,
@@ -23,7 +23,7 @@
   "ok": true,
   "answer": "Victor Wembanyama with 42 points on 25 December 2024, the most. Next: Mikal Bridges 41, Kyrie Irving 39, Stephen Curry 38, Tyrese Maxey 33, Jayson Tatum 32, LeBron James 31, Bradley Beal 27. [1]",
   "understood": "Who scored the most points on Christmas Day 2024?",
-  "ms": 4745
+  "ms": 6635
  },
  {
   "id": 3,
@@ -36,7 +36,7 @@
   "ok": true,
   "answer": "17 games with at least 50 points: Bam Adebayo 83 points vs the Wizards on 10 March 2026; Luka Dončić 60 points at the Heat on 19 March 2026; Nikola Jokić 56 points vs the Timberwolves on 25 December 2025; Shai Gilgeous-Alexander 55 points at the Pacers on 23 October 2025; Nikola Jokić 55 points at the Clippers on 12 November 2025; James Harden 55 points at the Hornets on 22 November 2025; Kawhi Leonard 55 points vs the Pistons on 28 December 2025; Anthony Edwards 55 points at the Spurs on 17 January 2026; Tyrese Maxey 54 points at the Bucks on 20 November 2025; Jamal Murray 53 points vs the Mavericks on 25 March 2026; Jamal Murray 52 points at the Pacers on 3 December 2025; Austin Reaves 51 points at the Kings on 26 October 2025; and 5 more. By 14 players; most often Luka Dončić (2). [1]",
   "understood": "Who scored 50 points in a game this season?",
-  "ms": 1328
+  "ms": 1766
  },
  {
   "id": 4,
@@ -48,7 +48,7 @@
   "ok": true,
   "answer": "Anthony Edwards 55 points at the Spurs on 17 January 2026 (55 points, 4 rebounds, 3 assists). Next: Cooper Flagg 51 points vs the Magic on 3 April 2026 (51 points, 6 rebounds, 3 assists); Aaron Gordon 50 points at the Warriors on 23 October 2025 (50 points, 8 rebounds, 2 assists); Cooper Flagg 49 points vs the Hornets on 29 January 2026 (49 points, 10 rebounds, 3 assists); Stephen Curry 48 points at the Trail Blazers on 14 December 2025 (48 points, 3 rebounds, 2 assists). [1]",
   "understood": "Most points in a losing effort",
-  "ms": 1309
+  "ms": 1593
  },
  {
   "id": 5,
@@ -61,7 +61,7 @@
   "ok": true,
   "answer": "Luke Kennard with 47.8% three-point percentage, the highest. Next: Bobby Portis Jr. 45.6%, Cam Spencer 44.9%, Jaylon Tyson 44.6%, Rui Hachimura 44.3%, Ayo Dosunmu 43.9%, Jamal Murray 43.5%, Cameron Johnson 43.0%. At least 200 threes attempted, as the question asks. [1]",
   "understood": "Who shot the best from three with at least 200 attempts?",
-  "ms": 1339
+  "ms": 1636
  },
  {
   "id": 6,
@@ -74,7 +74,7 @@
   "ok": true,
   "answer": "Jalen Brunson averaged 27.6 points from 1 January 2025 to 15 February 2025 over 20 games (551 in total). [1]",
   "understood": "Jalen Brunson points per game between January 1 and February 15, 2025",
-  "ms": 1121
+  "ms": 1725
  },
  {
   "id": 7,
@@ -87,7 +87,7 @@
   "ok": true,
   "answer": "Luka Dončić with 64 total threes in March 2025, the highest. Next: James Harden 55, Devin Vassell 55, Malik Beasley 53, Derrick White 51, Jordan Poole 51, Anthony Edwards 49, Kevin Durant 48. [1]",
   "understood": "Who made the most threes in March 2025?",
-  "ms": 1324
+  "ms": 1520
  },
  {
   "id": 8,
@@ -100,7 +100,7 @@
   "ok": true,
   "answer": "Nikola Jokić with 451 total points in December 2024, the highest. Next: Shai Gilgeous-Alexander 433, Victor Wembanyama 342, Jalen Brunson 341, De'Aaron Fox 321, Tyler Herro 320, Jaylen Brown 312, Tyrese Maxey 310. [1]",
   "understood": "Who scored the most points in December 2024?",
-  "ms": 1254
+  "ms": 1495
  },
  {
   "id": 9,
@@ -113,7 +113,7 @@
   "ok": true,
   "answer": "Shai Gilgeous-Alexander with 33.2 points per game after the All-Star break (from 19 February 2025), the highest. Next: Luka Dončić 29.2, Nikola Jokić 29.2, Paolo Banchero 29.0, Giannis Antetokounmpo 28.2, Cade Cunningham 27.9, Anthony Edwards 27.8, Ja Morant 27.6. At least 20 games and 12 minutes per game over a full season. [1]",
   "understood": "Who averaged the most points after the All-Star break in 2024-25?",
-  "ms": 1262
+  "ms": 1595
  },
  {
   "id": 10,
@@ -125,7 +125,7 @@
   "ok": true,
   "answer": "Nikola Jokić's longest streak of games with a double-double in 2025-26 was 13 games, from 8 November 2025 to 3 December 2025. Streaks count the games a player played, in order; a game he missed does not break one. Within one season and kind of games. [1]",
   "understood": "How many games in a row did Nikola Jokic have a double-double?",
-  "ms": 707
+  "ms": 885
  },
  {
   "id": 11,
@@ -137,7 +137,7 @@
   "ok": true,
   "answer": "Stephen Curry's longest streak of games with a made three in 2024-25 was 49 games, from 21 December 2024 to 13 April 2025. Streaks count the games a player played, in order; a game he missed does not break one. Within one season and kind of games. [1]",
   "understood": "How many straight games did Stephen Curry make a three in 2024-25?",
-  "ms": 688
+  "ms": 857
  },
  {
   "id": 12,
@@ -150,7 +150,7 @@
   "ok": true,
   "answer": "1 triple-double on 25 December 2025: Nikola Jokić (56 points, 16 rebounds, 15 assists vs the Timberwolves). [1]",
   "understood": "Who had a triple-double on Christmas Day 2025?",
-  "ms": 1140
+  "ms": 1497
  },
  {
   "id": 13,
@@ -162,7 +162,7 @@
   "ok": true,
   "answer": "The Golden State Warriors were 8-8 in January 2025: 8 wins and 8 losses in 16 games, 110.9 points scored and 113.8 allowed per game. Whole season: 48-34. [1]",
   "understood": "Warriors record in January 2025",
-  "ms": 819
+  "ms": 1002
  },
  {
   "id": 14,
@@ -174,7 +174,7 @@
   "ok": true,
   "answer": "The Los Angeles Lakers were 14-26 when trailing at halftime: 14 wins and 26 losses in 40 games, 109.9 points scored and 119.1 allowed per game. Whole season: 53-29. [1]",
   "understood": "Lakers record when trailing at halftime",
-  "ms": 826
+  "ms": 1056
  },
  {
   "id": 15,
@@ -186,7 +186,7 @@
   "ok": true,
   "answer": "The Oklahoma City Thunder were 7-7 on the second night of back-to-backs: 7 wins and 7 losses in 14 games, 113.0 points scored and 112.2 allowed per game. Whole season: 64-18. [1]",
   "understood": "What was the Thunder's record in back-to-backs?",
-  "ms": 829
+  "ms": 1026
  },
  {
   "id": 16,
@@ -198,7 +198,7 @@
   "ok": true,
   "answer": "The Boston Celtics were 20-10 against the Western Conference: 20 wins and 10 losses in 30 games, 114.3 points scored and 105.7 allowed per game. Whole season: 56-26. [1]",
   "understood": "Celtics record against Western Conference teams",
-  "ms": 875
+  "ms": 1077
  },
  {
   "id": 17,
@@ -210,7 +210,7 @@
   "ok": true,
   "answer": "The Los Angeles Lakers were 14-8 without LeBron James: 14 wins and 8 losses in 22 games, 114.1 points scored and 115.2 allowed per game. Whole season: 53-29. [1]",
   "understood": "Lakers record without LeBron James this season",
-  "ms": 471
+  "ms": 623
  },
  {
   "id": 18,
@@ -222,7 +222,7 @@
   "ok": true,
   "answer": "The Boston Celtics were 39-16 before the All-Star break (until 13 February 2025): 39 wins and 16 losses in 55 games, 117.2 points scored and 108.1 allowed per game. Whole season: 61-21. [1]",
   "understood": "Celtics record in the first half of the 2024-25 season",
-  "ms": 800
+  "ms": 972
  },
  {
   "id": 19,
@@ -235,7 +235,7 @@
   "ok": true,
   "answer": "Oklahoma City Thunder: 68 wins (68-14), the highest. Next: Cleveland Cavaliers 64, Boston Celtics 61, Houston Rockets 52, New York Knicks 51, Los Angeles Clippers 50, Denver Nuggets 50, Indiana Pacers 50. [1]",
   "understood": "Which team had the best record in 2024-25?",
-  "ms": 781
+  "ms": 1042
  },
  {
   "id": 20,
@@ -247,7 +247,7 @@
   "ok": true,
   "answer": "The Los Angeles Lakers beat the Golden State Warriors 115-113 on 25 December 2024 (2024-25), at the Warriors' home. By quarter: LAL 23-32-29-31, GSW 23-29-24-37 (halftime LAL 55-52 GSW). Leaders: Lakers: LeBron James 31 points, 4 rebounds, 10 assists, Austin Reaves 26 points, 10 rebounds, 10 assists, Rui Hachimura 18 points, 4 rebounds, 1 assists; Warriors: Stephen Curry 38 points, 1 rebounds, 6 assists, Andrew Wiggins 21 points, 12 rebounds, 3 assists, Jonathan Kuminga 14 points, 6 rebounds, 0 assists. Largest leads: LAL 11, GSW 8; 3 lead changes and 6 ties. Game-winner: Austin Reaves, 1.7 seconds left (115-113). [1]",
   "understood": "What was the score of the Lakers vs Warriors game on Christmas 2024?",
-  "ms": 2403
+  "ms": 2491
  },
  {
   "id": 21,
@@ -260,7 +260,7 @@
   "ok": true,
   "answer": "The Boston Celtics beat the New York Knicks 132-109 on 22 October 2024 (2024-25), at the Celtics' home. By quarter: NYK 24-31-32-22, BOS 43-31-39-19 (halftime NYK 55-74 BOS). Leaders: Knicks: Miles McBride 22 points, 0 rebounds, 2 assists, Jalen Brunson 22 points, 1 rebounds, 2 assists, Mikal Bridges 16 points, 0 rebounds, 2 assists; Celtics: Jayson Tatum 37 points, 4 rebounds, 10 assists, Derrick White 24 points, 3 rebounds, 4 assists, Jaylen Brown 23 points, 7 rebounds, 1 assists. Largest leads: NYK 1, BOS 35; 4 lead changes and 1 ties. [1]",
   "understood": "Who won the Knicks Celtics game on October 22, 2024?",
-  "ms": 1227
+  "ms": 1618
  },
  {
   "id": 22,
@@ -272,7 +272,7 @@
   "ok": true,
   "answer": "The Washington Wizards beat the Charlotte Hornets 113-100; The Detroit Pistons beat the Brooklyn Nets 115-94; The Sacramento Kings beat the Houston Rockets 113-103; The San Antonio Spurs beat the Memphis Grizzlies 130-128; The Philadelphia 76ers beat the Golden State Warriors 126-119; The Milwaukee Bucks beat the Dallas Mavericks 132-117. [1]",
   "understood": "Results of games on March 1, 2025",
-  "ms": 889
+  "ms": 1115
  },
  {
   "id": 23,
@@ -285,7 +285,7 @@
   "ok": true,
   "answer": "The Los Angeles Lakers' last win against the Boston Celtics came on 23 January 2025 (2024-25): 117-96 at home against the Boston Celtics. [1]",
   "understood": "When was the last time the Lakers beat the Celtics?",
-  "ms": 2733
+  "ms": 5526
  },
  {
   "id": 24,
@@ -299,7 +299,7 @@
   "ok": true,
   "answer": "The Oklahoma City Thunder won the 2024-25 NBA title, beating the Indiana Pacers 4-3 in the Finals. Games: 5 June 2025: Indiana Pacers 111-110 Oklahoma City Thunder; 8 June 2025: Indiana Pacers 107-123 Oklahoma City Thunder; 11 June 2025: Indiana Pacers 116-107 Oklahoma City Thunder; 13 June 2025: Indiana Pacers 104-111 Oklahoma City Thunder; 16 June 2025: Indiana Pacers 109-120 Oklahoma City Thunder; 19 June 2025: Indiana Pacers 108-91 Oklahoma City Thunder; 22 June 2025: Indiana Pacers 91-103 Oklahoma City Thunder. [1]",
   "understood": "Who won the 2025 NBA championship?",
-  "ms": 1320
+  "ms": 2320
  },
  {
   "id": 25,
@@ -313,7 +313,7 @@
   "ok": true,
   "answer": "The Boston Celtics won the 2023-24 NBA title, beating the Dallas Mavericks 4-1 in the Finals. Games: 6 June 2024: Boston Celtics 107-89 Dallas Mavericks; 9 June 2024: Boston Celtics 105-98 Dallas Mavericks; 12 June 2024: Boston Celtics 106-99 Dallas Mavericks; 14 June 2024: Boston Celtics 84-122 Dallas Mavericks; 17 June 2024: Boston Celtics 106-88 Dallas Mavericks. [1]",
   "understood": "Who won the 2024 Finals?",
-  "ms": 1696
+  "ms": 2458
  },
  {
   "id": 26,
@@ -327,7 +327,7 @@
   "ok": true,
   "answer": "First round: the New York Knicks beat the Detroit Pistons 4-2; second round: the New York Knicks beat the Boston Celtics 4-2; conference finals: the Indiana Pacers beat the New York Knicks 4-2. They were knocked out in the conference finals. Rounds and series from NBA.com's playoff game ids. [1]",
   "understood": "How did the Knicks do in the 2025 playoffs?",
-  "ms": 685
+  "ms": 882
  },
  {
   "id": 27,
@@ -341,7 +341,7 @@
   "ok": true,
   "answer": "8 teams played in the 2024-25 play-in: Atlanta Hawks, Chicago Bulls, Dallas Mavericks, Golden State Warriors, Memphis Grizzlies, Miami Heat, Orlando Magic, Sacramento Kings. Results: Orlando Magic beat Atlanta Hawks 120-95 on 15 April 2025; Golden State Warriors beat Memphis Grizzlies 121-116 on 15 April 2025; Miami Heat beat Chicago Bulls 109-90 on 16 April 2025; Dallas Mavericks beat Sacramento Kings 120-106 on 16 April 2025; Miami Heat beat Atlanta Hawks 123-114 on 18 April 2025; Memphis Grizzlies beat Dallas Mavericks 120-106 on 18 April 2025. [1]",
   "understood": "Which teams played in the 2025 play-in?",
-  "ms": 1910
+  "ms": 2337
  },
  {
   "id": 28,
@@ -354,7 +354,7 @@
   "ok": true,
   "answer": "Tyrese Haliburton (IND) made a 25-foot step back jump shot for three with 1.1 seconds left in the fourth quarter at the Cleveland Cavaliers on 6 May 2025, 117-119 before and 120-119 after; the Pacers won 120-119. A game-winner here is the winning team's go-ahead field goal after which it never trailed or was tied again, made in the last 24 seconds of the game. Counted from NBA.com's play-by-play. [1]",
   "understood": "Who hit the game-winner in the Pacers Cavaliers game on May 6, 2025?",
-  "ms": 2160
+  "ms": 1909
  },
  {
   "id": 29,
@@ -367,7 +367,7 @@
   "ok": true,
   "answer": "The longest: Nikola Jokić (DEN) made a 66-foot jump shot for three, assisted by Aaron Gordon with 0.1 seconds left in the third quarter at home against the Sacramento Kings on 23 January 2025, 107-85 before and 110-85 after; the Nuggets won 132-123. Next: Nikola Jokić 62 feet on 28 March 2025; Kyle Kuzma 55 feet on 20 February 2025; AJ Green 52 feet on 4 November 2024; Jake LaRavia 52 feet on 4 January 2025. Distances as NBA.com's play-by-play gives them, in feet from the basket. Counted from NBA.com's play-by-play. [1]",
   "understood": "What was the longest made shot of 2024-25?",
-  "ms": 1461
+  "ms": 1720
  },
  {
   "id": 30,
@@ -379,7 +379,7 @@
   "ok": true,
   "answer": "Luka Dončić 73 points at the Hawks on 26 January 2024 (73 points, 10 rebounds, 7 assists). Next: Joel Embiid 70 points vs the Spurs on 22 January 2024 (70 points, 18 rebounds, 5 assists); Giannis Antetokounmpo 64 points vs the Pacers on 13 December 2023 (64 points, 14 rebounds, 3 assists); Karl-Anthony Towns 62 points vs the Hornets on 22 January 2024 (62 points, 8 rebounds, 2 assists); Devin Booker 62 points at the Pacers on 26 January 2024 (62 points, 5 rebounds, 4 assists). [1]",
   "understood": "Who scored the most points in a game in 2023-24?",
-  "ms": 4124
+  "ms": 6738
  },
  {
   "id": 31,
@@ -393,7 +393,7 @@
   "ok": true,
   "answer": "2 games with at least 70 points: Luka Dončić 73 points at the Hawks on 26 January 2024; Joel Embiid 70 points vs the Spurs on 22 January 2024. By 2 players; most often Luka Dončić (1). [1]",
   "understood": "Who scored 70 points in a game in 2023-24?",
-  "ms": 1159
+  "ms": 1748
  },
  {
   "id": 32,
@@ -406,7 +406,7 @@
   "ok": true,
   "answer": "8 teams played in the 2023-24 play-in: Atlanta Hawks, Chicago Bulls, Golden State Warriors, Los Angeles Lakers, Miami Heat, New Orleans Pelicans, Philadelphia 76ers, Sacramento Kings. Results: Los Angeles Lakers beat New Orleans Pelicans 110-106 on 16 April 2024; Sacramento Kings beat Golden State Warriors 118-94 on 16 April 2024; Philadelphia 76ers beat Miami Heat 105-104 on 17 April 2024; Chicago Bulls beat Atlanta Hawks 131-116 on 17 April 2024; Miami Heat beat Chicago Bulls 112-91 on 19 April 2024; New Orleans Pelicans beat Sacramento Kings 105-98 on 19 April 2024. [1]",
   "understood": "Which teams played in the 2024 play-in?",
-  "ms": 1300
+  "ms": 1378
  },
  {
   "id": 33,
@@ -419,7 +419,7 @@
   "ok": true,
   "answer": "Luka Dončić with 635 total points, the highest. Next: Kyrie Irving 487, Jayson Tatum 475, Jaylen Brown 454, Anthony Edwards 441, Jalen Brunson 421, Pascal Siakam 367, Nikola Jokić 344. [1]",
   "understood": "Who scored the most points in the 2024 playoffs?",
-  "ms": 1441
+  "ms": 1693
  },
  {
   "id": 34,
@@ -432,7 +432,7 @@
   "ok": true,
   "answer": "Jamal Murray (DEN) made a 16-foot fadeaway jump shot with 0.4 seconds left in the fourth quarter at home against the Los Angeles Lakers on 22 April 2024, 99-99 before and 101-99 after; the Nuggets won 101-99. A game-winner here is the winning team's go-ahead field goal after which it never trailed or was tied again, made in the last 24 seconds of the game. Counted from NBA.com's play-by-play. [1]",
   "understood": "Who hit the game-winner in the Nuggets Lakers game on April 22, 2024?",
-  "ms": 2324
+  "ms": 2088
  },
  {
   "id": 35,
@@ -446,7 +446,7 @@
   "ok": true,
   "answer": "8 teams played in the 2025-26 play-in: Charlotte Hornets, Golden State Warriors, Los Angeles Clippers, Miami Heat, Orlando Magic, Philadelphia 76ers, Phoenix Suns, Portland Trail Blazers. Results: Charlotte Hornets beat Miami Heat 127-126 on 14 April 2026; Portland Trail Blazers beat Phoenix Suns 114-110 on 14 April 2026; Philadelphia 76ers beat Orlando Magic 109-97 on 15 April 2026; Golden State Warriors beat Los Angeles Clippers 126-121 on 15 April 2026; Orlando Magic beat Charlotte Hornets 121-90 on 17 April 2026; Phoenix Suns beat Golden State Warriors 111-96 on 17 April 2026. [1]",
   "understood": "Which teams played in the 2026 play-in?",
-  "ms": 1373
+  "ms": 1733
  },
  {
   "id": 36,
@@ -460,7 +460,7 @@
   "ok": true,
   "answer": "The New York Knicks won the 2025-26 NBA title, beating the San Antonio Spurs 4-1 in the Finals. Games: 3 June 2026: New York Knicks 105-95 San Antonio Spurs; 5 June 2026: New York Knicks 105-104 San Antonio Spurs; 8 June 2026: New York Knicks 111-115 San Antonio Spurs; 10 June 2026: New York Knicks 107-106 San Antonio Spurs; 13 June 2026: New York Knicks 94-90 San Antonio Spurs. [1]",
   "understood": "Who won the 2026 NBA championship?",
-  "ms": 1300
+  "ms": 1819
  },
  {
   "id": 37,
@@ -473,7 +473,7 @@
   "ok": true,
   "answer": "Jalen Brunson with 539 total points, the highest. Next: Victor Wembanyama 524, Donovan Mitchell 468, Stephon Castle 418, Shai Gilgeous-Alexander 414, Cade Cunningham 394, James Harden 345, OG Anunoby 342. [1]",
   "understood": "Who scored the most points in the 2026 playoffs?",
-  "ms": 1340
+  "ms": 2049
  },
  {
   "id": "c1.1",
@@ -486,7 +486,7 @@
   "ok": true,
   "answer": "Shai Gilgeous-Alexander with 688 total points, the highest. Next: Jalen Brunson 530, Jalen Williams 492, Pascal Siakam 472, Tyrese Haliburton 399, Karl-Anthony Towns 386, Anthony Edwards 380, Nikola Jokić 367. [1]",
   "understood": "Who scored the most points in the 2025 playoffs?",
-  "ms": 1820
+  "ms": 1959
  },
  {
   "id": "c1.2",
@@ -498,7 +498,7 @@
   "ok": true,
   "answer": "Shai Gilgeous-Alexander had 150 assists (6.5 per game over 23 games). [1]",
   "understood": "How many assists did Shai Gilgeous-Alexander have in the 2024-25 playoffs?",
-  "ms": 959
+  "ms": 926
  },
  {
   "id": "c1.3",
@@ -510,7 +510,7 @@
   "ok": true,
   "answer": "Shai Gilgeous-Alexander had 486 assists (6.4 per game over 76 games). [1]",
   "understood": "How many assists did Shai Gilgeous-Alexander have in the 2024-25 regular season?",
-  "ms": 1136
+  "ms": 3161
  },
  {
   "id": "c1.4",
@@ -522,7 +522,7 @@
   "ok": true,
   "answer": "Jalen Brunson had 475 assists (7.3 per game over 65 games). [1]",
   "understood": "How many assists did Jalen Brunson have in the 2024-25 regular season?",
-  "ms": 1427
+  "ms": 1673
  },
  {
   "id": "c2.1",
@@ -534,7 +534,7 @@
   "ok": true,
   "answer": "The Los Angeles Lakers beat the Boston Celtics 117-96 on 23 January 2025 (2024-25), at the Lakers' home. By quarter: BOS 23-25-20-28, LAL 34-33-16-34 (halftime BOS 48-67 LAL). Leaders: Celtics: Kristaps Porziņģis 22 points, 7 rebounds, 2 assists, Jaylen Brown 17 points, 8 rebounds, 3 assists, Jayson Tatum 16 points, 6 rebounds, 5 assists; Lakers: Anthony Davis 24 points, 8 rebounds, 3 assists, Austin Reaves 23 points, 3 rebounds, 6 assists, LeBron James 20 points, 14 rebounds, 6 assists. Largest leads: BOS 1, LAL 28; 4 lead changes and 2 ties. [1]",
   "understood": "What was the score of the Lakers Celtics game on January 23, 2025?",
-  "ms": 1455
+  "ms": 1814
  },
  {
   "id": "c2.2",
@@ -547,7 +547,7 @@
   "ok": true,
   "answer": "Anthony Davis with 24 points on 23 January 2025, the most among players on the Los Angeles Lakers and Boston Celtics. Next: Austin Reaves 23, Kristaps Porziņģis 22, LeBron James 20, Jaylen Brown 17, Jayson Tatum 16, Dalton Knecht 13, Gabe Vincent 12. [1]",
   "understood": "Who scored the most points in the game between the Los Angeles Lakers and the Boston Celtics on 23 January 2025?",
-  "ms": 1912
+  "ms": 2201
  },
  {
   "id": "c2.3",
@@ -559,7 +559,7 @@
   "ok": true,
   "answer": "In that game (the Los Angeles Lakers beat the Boston Celtics 117-96 at home on 23 January 2025), the Los Angeles Lakers' largest lead was 28 and the Boston Celtics' 1. The largest lead a team held at any moment of the game. Counted from NBA.com's play-by-play. [1]",
   "understood": "What was the largest lead in the game between the Los Angeles Lakers and the Boston Celtics on 23 January 2025?",
-  "ms": 1410
+  "ms": 2022
  },
  {
   "id": "c3.1",
@@ -571,7 +571,7 @@
   "ok": true,
   "answer": "Nikola Jokić with 12.9 rebounds per game, the highest. Next: Karl-Anthony Towns 11.9, Donovan Clingan 11.6, Victor Wembanyama 11.5, Rudy Gobert 11.5, Jalen Duren 10.5, Jalen Johnson 10.3, Bam Adebayo 10.0. At least 58 games (70% of the season), the league's rule for statistical leaders. [1]",
   "understood": "Who leads the league in rebounds?",
-  "ms": 1424
+  "ms": 1784
  },
  {
   "id": "c3.2",
@@ -584,7 +584,7 @@
   "ok": true,
   "answer": "Nikola Jokić was 31 years old in the 2025-26 season. [1]",
   "understood": "How old is Nikola Jokić?",
-  "ms": 1162
+  "ms": 1477
  },
  {
   "id": "c3.3",
@@ -597,7 +597,7 @@
   "ok": true,
   "answer": "Karl-Anthony Towns was 30 years old in the 2025-26 season. [1]",
   "understood": "How old is Karl-Anthony Towns?",
-  "ms": 1526
+  "ms": 1825
  },
  {
   "id": "c4.1",
@@ -610,7 +610,7 @@
   "ok": true,
   "answer": "Oklahoma City Thunder: 64 wins (64-18), the highest. Next: San Antonio Spurs 62, Detroit Pistons 60, Boston Celtics 56, Denver Nuggets 54, New York Knicks 53, Los Angeles Lakers 53, Houston Rockets 52. [1]",
   "understood": "Which team has the best record this season?",
-  "ms": 990
+  "ms": 1152
  },
  {
   "id": "c4.2",
@@ -622,7 +622,7 @@
   "ok": true,
   "answer": "The Oklahoma City Thunder were 34-8 at home: 34 wins and 8 losses in 42 games, 118.9 points scored and 107.4 allowed per game. Whole season: 64-18. [1]",
   "understood": "How did the Oklahoma City Thunder do at home?",
-  "ms": 1334
+  "ms": 1682
  },
  {
   "id": "c4.3",
@@ -646,7 +646,7 @@
   "ok": true,
   "answer": "The Boston Celtics won the 2023-24 NBA title, beating the Dallas Mavericks 4-1 in the Finals. Games: 6 June 2024: Boston Celtics 107-89 Dallas Mavericks; 9 June 2024: Boston Celtics 105-98 Dallas Mavericks; 12 June 2024: Boston Celtics 106-99 Dallas Mavericks; 14 June 2024: Boston Celtics 84-122 Dallas Mavericks; 17 June 2024: Boston Celtics 106-88 Dallas Mavericks. [1]",
   "understood": "Who won the 2024 Finals?",
-  "ms": 855
+  "ms": 1165
  },
  {
   "id": "c5.2",
@@ -659,7 +659,7 @@
   "ok": true,
   "answer": "Luka Dončić with 146 total points in the Finals, the highest. Next: Jayson Tatum 111, Jaylen Brown 104, Kyrie Irving 99, Jrue Holiday 72, Derrick White 69, P.J. Washington 54, Sam Hauser 41. [1]",
   "understood": "Who scored the most points in the Finals in 2023-24?",
-  "ms": 1406
+  "ms": 1760
  },
  {
   "id": "c5.3",
@@ -672,7 +672,7 @@
   "ok": true,
   "answer": "Luka Dončić with 162 total points in the conference finals, the highest. Next: Kyrie Irving 135, Anthony Edwards 123, Jayson Tatum 121, Jaylen Brown 119, Karl-Anthony Towns 98, Pascal Siakam 93, Andrew Nembhard 84. [1]",
   "understood": "Who scored the most points in the 2023-24 conference finals?",
-  "ms": 1266
+  "ms": 1507
  },
  {
   "id": "c6.1",
@@ -684,7 +684,7 @@
   "ok": true,
   "answer": "The New York Knicks won the 2025-26 NBA title, beating the San Antonio Spurs 4-1 in the Finals. Games: 3 June 2026: New York Knicks 105-95 San Antonio Spurs; 5 June 2026: New York Knicks 105-104 San Antonio Spurs; 8 June 2026: New York Knicks 111-115 San Antonio Spurs; 10 June 2026: New York Knicks 107-106 San Antonio Spurs; 13 June 2026: New York Knicks 94-90 San Antonio Spurs. [1]",
   "understood": "Who won the 2026 Finals?",
-  "ms": 847
+  "ms": 967
  },
  {
   "id": "c6.2",
@@ -697,7 +697,7 @@
   "ok": true,
   "answer": "Jalen Brunson with 163 total points in the Finals, the highest. Next: Victor Wembanyama 130, OG Anunoby 106, Dylan Harper 90, Stephon Castle 73, Karl-Anthony Towns 65, Devin Vassell 64, De'Aaron Fox 64. [1]",
   "understood": "Who scored the most points in the Finals?",
-  "ms": 1292
+  "ms": 1637
  },
  {
   "id": "c6.3",
@@ -710,7 +710,7 @@
   "ok": true,
   "answer": "Victor Wembanyama with 191 total points in the conference finals, the highest. Next: Shai Gilgeous-Alexander 181, Stephon Castle 126, Donovan Mitchell 109, Alex Caruso 104, Jalen Brunson 102, Devin Vassell 97, Jared McCain 92. [1]",
   "understood": "Who scored the most points in the 2025-26 conference finals?",
-  "ms": 1352
+  "ms": 1391
  },
  {
   "id": "c7.1",
@@ -722,7 +722,7 @@
   "ok": true,
   "answer": "Miami Heat (first quarter) 53 points at home against the Charlotte Hornets on 7 November 2025, the highest in a game in one quarter. Next: Chicago Bulls (fourth quarter) 53 points against the Philadelphia 76ers on 25 March 2026; Boston Celtics (first quarter) 53 points against the Miami Heat on 1 April 2026; Boston Celtics (second quarter) 52 points against the Atlanta Hawks on 17 January 2026; Orlando Magic (second quarter) 51 points against the Philadelphia 76ers on 25 November 2025. Earlier seasons: 2024-25 Minnesota Timberwolves (third quarter) 52; 2023-24 Los Angeles Lakers (second quarter) 51. [1]",
   "understood": "The most points a team scored in a single quarter.",
-  "ms": 5604
+  "ms": 4220
  },
  {
   "id": "c7.2",
@@ -735,7 +735,7 @@
   "ok": true,
   "answer": "In the first quarter at home against the Charlotte Hornets on 7 November 2025: Norman Powell 11 points, Andrew Wiggins 8, Davion Mitchell 7, Pelle Larsson 7, Kel'el Ware 5, Jaime Jaquez Jr. 5, Nikola Jović 4, Dru Smith 3, Simone Fontecchio 3. Together 53 points. Counted from NBA.com's play-by-play of the game, free throws included. [1]",
   "understood": "Which Miami Heat players scored in the first quarter against the Charlotte Hornets on 7 November 2025?",
-  "ms": 2543
+  "ms": 3259
  },
  {
   "id": "c7.3",
@@ -748,7 +748,7 @@
   "ok": true,
   "answer": "In the first quarter on the road against the Miami Heat on 7 November 2025: Tre Mann 13 points, Sion James 6, Ryan Kalkbrenner 4, Pat Connaughton 4, Kon Knueppel 2, Miles Bridges 2, Liam McNeeley 2. Together 33 points. Counted from NBA.com's play-by-play of the game, free throws included. [1]",
   "understood": "Which Charlotte Hornets players scored in the first quarter against the Miami Heat on 7 November 2025?",
-  "ms": 1036
+  "ms": 1210
  },
  {
   "id": "c7.4",
@@ -761,7 +761,7 @@
   "ok": true,
   "answer": "Kon Knueppel with 30 points on 7 November 2025, the most among players on the Charlotte Hornets and Miami Heat. Next: Norman Powell 25, Andrew Wiggins 22, Tre Mann 20, Pelle Larsson 19, Jaime Jaquez Jr. 18, Miles Bridges 14, Simone Fontecchio 11. [1]",
   "understood": "who scored the most points in the game between the Charlotte Hornets and the Miami Heat on 7 November 2025?",
-  "ms": 1676
+  "ms": 1659
  },
  {
   "id": "c8.1",
@@ -774,7 +774,7 @@
   "ok": true,
   "answer": "Bam Adebayo 83 points vs the Wizards on 10 March 2026 (83 points, 9 rebounds, 3 assists). Next: Luka Dončić 60 points at the Heat on 19 March 2026 (60 points, 7 rebounds, 3 assists); Nikola Jokić 56 points vs the Timberwolves on 25 December 2025 (56 points, 16 rebounds, 15 assists); Shai Gilgeous-Alexander 55 points at the Pacers on 23 October 2025 (55 points, 8 rebounds, 5 assists); Anthony Edwards 55 points at the Spurs on 17 January 2026 (55 points, 4 rebounds, 3 assists). [1]",
   "understood": "Who scored the most points in a game this season?",
-  "ms": 1397
+  "ms": 1272
  },
  {
   "id": "c8.2",
@@ -787,7 +787,7 @@
   "ok": true,
   "answer": "Bam Adebayo with 83 points against the Washington Wizards on 10 March 2026, the most among players on the Miami Heat. Next: Simone Fontecchio 18, Davion Mitchell 12, Pelle Larsson 10, Keshad Johnson 8, Kasparas Jakučionis 5, Jaime Jaquez Jr. 5, Dru Smith 5. [1]",
   "understood": "Who scored the most points for the Miami Heat against the Washington Wizards on 10 March 2026?",
-  "ms": 1804
+  "ms": 2104
  },
  {
   "id": "c8.3",
@@ -799,6 +799,63 @@
   "ok": true,
   "answer": "On 10 March 2026, at home against the Washington Wizards (won 150-129), Bam Adebayo had 83 points, 9 rebounds and 3 assists in 42 minutes, 20 of 43 from the field, 7 of 22 from three and 36 of 43 free throws, with 2 steals, 2 blocks, 5 turnovers and a plus/minus of +20. [1]",
   "understood": "how many rebounds did Bam Adebayo have against the Washington Wizards on 10 March 2026?",
-  "ms": 1214
+  "ms": 1584
+ },
+ {
+  "id": "c9.1",
+  "text": "Was Devin Booker better this season or last season?",
+  "expected": [
+   "25.6 → 26.1 points",
+   "75 and 64 games"
+  ],
+  "key": "sql (player_box_scores by season, home games; postseason_player_box_scores joined to home team rows: 2 games 36.0 in 2023-24, 2 games 20.0 in 2025-26)",
+  "ok": true,
+  "answer": "Devin Booker, 2024-25 against 2025-26: 25.6 → 26.1 points, 4.1 → 3.9 rebounds, 7.1 → 6.0 assists, true shooting 58.9% → 58.5% per game, in 75 and 64 games. By Game Score per game (one number for the whole box-score line) it is about even: 19.2 in 2024-25, 18.4 in 2025-26. [1]",
+  "understood": "Was Devin Booker better this season or last season?",
+  "ms": 735
+ },
+ {
+  "id": "c9.2",
+  "text": "And at home?",
+  "expected": [
+   "Devin Booker at home",
+   "24.3 → 25.8 points",
+   "38 and 30 games"
+  ],
+  "key": "sql (player_box_scores by season, home games; postseason_player_box_scores joined to home team rows: 2 games 36.0 in 2023-24, 2 games 20.0 in 2025-26)",
+  "ok": true,
+  "answer": "Devin Booker at home, 2024-25 against 2025-26: 24.3 → 25.8 points, 4.1 → 3.7 rebounds, 7.5 → 6.9 assists, true shooting 58.3% → 59.7% per game, in 38 and 30 games. By Game Score per game (one number for the whole box-score line) it is about even: 18.5 in 2024-25, 19.5 in 2025-26. [1]",
+  "understood": "Was Devin Booker better this season or last season at home?",
+  "ms": 1150
+ },
+ {
+  "id": "c9.3",
+  "text": "How has Devin Booker's scoring changed over the years at home?",
+  "expected": [
+   "25.1 in 2023-24",
+   "24.3 in 2024-25",
+   "25.8 in 2025-26",
+   "+0.7"
+  ],
+  "key": "sql (player_box_scores by season, home games; postseason_player_box_scores joined to home team rows: 2 games 36.0 in 2023-24, 2 games 20.0 in 2025-26)",
+  "ok": true,
+  "answer": "Devin Booker, points per game at home: 25.1 in 2023-24, 24.3 in 2024-25 and 25.8 in 2025-26 (+0.7 from 2023-24 to 2025-26). [1]",
+  "understood": "How has Devin Booker's scoring changed over the years at home?",
+  "ms": 989
+ },
+ {
+  "id": "c9.4",
+  "text": "And in the playoffs?",
+  "expected": [
+   "at home in the playoffs",
+   "36.0 in 2023-24",
+   "20.0 in 2025-26",
+   "no games in 2024-25"
+  ],
+  "key": "sql (player_box_scores by season, home games; postseason_player_box_scores joined to home team rows: 2 games 36.0 in 2023-24, 2 games 20.0 in 2025-26)",
+  "ok": true,
+  "answer": "Devin Booker, points per game at home in the playoffs: 36.0 in 2023-24 and 20.0 in 2025-26 (-16.0 from 2023-24 to 2025-26); no games in 2024-25. [1]",
+  "understood": "How has Devin Booker's scoring changed over the years at home in the playoffs?",
+  "ms": 847
  }
 ]

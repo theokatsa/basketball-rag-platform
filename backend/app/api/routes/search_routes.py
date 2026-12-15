@@ -7,11 +7,18 @@ from app.schemas.similar_player_schema import (
     SimilarPlayerResponse,
     SimilarPlayerSearchRequest,
 )
+from app.services.aspects import catalogue
 from app.services.embedding_service import (
     search_similar_players,
 )
 
 router = APIRouter(prefix="/search")
+
+
+@router.get("/aspects")
+def aspects_route():
+    """What a match can be checked and searched on: the learned model's areas and the aspects it does not see."""
+    return catalogue()
 
 
 @router.post("/similar-players", response_model=list[SimilarPlayerResponse])
@@ -33,6 +40,7 @@ def search_similar_players_route(
             team_id=payload.team_id,
             kind=payload.kind,
             span=payload.span,
+            focus=payload.focus,
         )
     except SQLAlchemyError as exc:
         raise HTTPException(

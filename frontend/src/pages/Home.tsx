@@ -304,12 +304,6 @@ export function Home() {
           </div>
         )}
       </Band>
-      {/* TODO(upcoming): needs a schedule and a game model; only finished seasons are loaded. */}
-      <Reveal className="home-band upcoming">
-        <span className="upcoming-icon" aria-hidden="true" />
-        <div><h2>Upcoming games</h2><p>Coming in a future update: the next games on the schedule, with a predicted winner and score for each, built from the same team and player data.</p></div>
-        <span className="soon-tag">Soon</span>
-      </Reveal>
     </>
   );
 }

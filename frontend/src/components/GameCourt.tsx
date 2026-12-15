@@ -76,6 +76,7 @@ export function GameCourt({ game, away, home, colors }: Props) {
         <Segmented label="Period" value={period} options={[['0', 'Whole game'], ...periods.map((p) => [String(p), name(p)] as [string, string])]} onChange={(v) => { setPeriod(v); reset(); }} />
         <Segmented label="Result" value={result} options={[['all', 'All'], ['made', 'Made'], ['missed', 'Missed']]} onChange={(v) => { setResult(v); reset(); }} />
       </div>
+      <p className="scroll-hint">Swipe sideways to see the whole chart.</p>
       <div className="scatter-scroll">
         <div className="full-court" ref={stage} onMouseMove={onMove} onMouseLeave={reset}>
           <svg viewBox={`-6 -6 ${W + 12} ${H + 12}`} role="img" aria-label={`${shots.length} shots, ${away.full_name} at ${home.full_name}`}>

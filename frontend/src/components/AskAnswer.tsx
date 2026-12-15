@@ -42,12 +42,12 @@ function status(result: Answer): { label: string; tone: 'good' | 'plain' | 'warn
   }
 }
 
-/** Answer text with [n] turned into buttons that jump to evidence card n, and **x** in bold. */
+/** Answer text with [n] and [n, m] turned into buttons that jump to evidence card n, and **x** in bold. */
 function Cited({ text, refs, onCite }: { text: string; refs: Set<number>; onCite: (n: number) => void }) {
-  const parts = text.split(/(\[\d+\]|\*\*[^*]+\*\*)/);
+  const parts = text.split(/(\[\d+(?:\s*,\s*\d+)*\]|\*\*[^*]+\*\*)/);
   return <>{parts.map((part, i) => {
-    const n = /^\[(\d+)\]$/.exec(part)?.[1];
-    if (n && refs.has(Number(n))) return <button type="button" key={i} className="cite" aria-label={`Show source ${n}`} onClick={() => onCite(Number(n))}>{n}</button>;
+    const group = /^\[([\d,\s]+)\]$/.exec(part)?.[1].split(',').map(Number);
+    if (group?.every((n) => refs.has(n))) return <span key={i} className="cite-group">{group.map((n) => <button type="button" key={n} className="cite" aria-label={`Show source ${n}`} onClick={() => onCite(n)}>{n}</button>)}</span>;
     if (/^\*\*[^*]+\*\*$/.test(part)) return <b key={i}>{part.slice(2, -2)}</b>;
     return <Fragment key={i}>{part}</Fragment>;
   })}</>;
@@ -80,7 +80,7 @@ export function RichText({ text, refs = new Set(), onCite = () => {}, caret = fa
 }
 
 /** The answer as plain text for the clipboard. */
-const plain = (text: string) => text.replace(/\s?\[\d+\]/g, '').replace(/\*\*/g, '').trim();
+const plain = (text: string) => text.replace(/\s?\[\d+(?:\s*,\s*\d+)*\]/g, '').replace(/\*\*/g, '').trim();
 
 const NUMERIC = /^[+-]?[\d.,]+%?$|^\d+-\d+$/;
 

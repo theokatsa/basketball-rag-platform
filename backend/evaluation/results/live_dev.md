@@ -1,4 +1,4 @@
-Live development questions: 63 of 63 pass (37 questions, 26 turns in 8 conversations).
+Live development questions: 67 of 67 pass (37 questions, 30 turns in 9 conversations).
 A development set: the system was changed until these passed (evaluation/live_questions.py).
 
 - ok   1. Most points in a game this season
@@ -64,3 +64,7 @@ A development set: the system was changed until these passed (evaluation/live_qu
 - ok   c8.1. Who scored the most points in a game this season?
 - ok   c8.2. who else scored for his team in that game?
 - ok   c8.3. how many rebounds did he have in that game?
+- ok   c9.1. Was Devin Booker better this season or last season?
+- ok   c9.2. And at home?
+- ok   c9.3. How has Devin Booker's scoring changed over the years at home?
+- ok   c9.4. And in the playoffs?

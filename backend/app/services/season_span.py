@@ -180,12 +180,15 @@ def _change(db, s: StatQuery, seasons: list[str]) -> Fact:
     single = _one(s)
     named = bool(single.players or single.teams)
     values, frames, notes = {}, {}, []
-    for season in (first, last):
+    for season in (seasons if named else (first, last)):  # someone named: every season asked about ("over the years")
         with use_scope(season, s.season_type):
             values[season], frames[season], measure, more = qx.season_values(db, single, minimums=not named)
             notes += [f"{n} in {season}" for n in more]
+            where = " ".join(qx._slice(db, single).scope)  # "at home", "against the Los Angeles Lakers"
     words = f"from {first} to {last}" + ("" if s.season_type == "regular" else f" ({KINDS[s.season_type].lower()})")
     label = measure.label
+    if named and len(seasons) > 2:
+        return _change_over(db, single, seasons, values, measure, where, words)
     if named:
         with use_scope(last, s.season_type):
             try:
@@ -200,13 +203,13 @@ def _change(db, s: StatQuery, seasons: list[str]) -> Fact:
             if a is None or b is None or pd.isna(a) or pd.isna(b):
                 parts.append(f"{p['full_name']} did not play in both seasons")
                 continue
-            parts.append(f"{p['full_name']} {measure.show(a)} {label} in {first} and {measure.show(b)} in {last} ({_signed(b - a, measure)})")
-            rows_out.append([p["full_name"], measure.show(a), measure.show(b), _signed(b - a, measure)])
+            parts.append(f"{p['full_name']} {measure.show(a)} {label}{' ' + where if where else ''} in {first} and {measure.show(b)} in {last} ({_signed(_shown_change(a, b, measure), measure)})")
+            rows_out.append([p["full_name"], measure.show(a), measure.show(b), _signed(_shown_change(a, b, measure), measure)])
         answer = "; ".join(parts) + "."
         table = {"columns": ["Player" if single.entity == "player" else "Team", first, last, "Change"], "rows": rows_out}
         ids = [p[key] for p in subjects]
-        return Fact(f"{label} {words}", answer, "", f"{single.entity}:{ids[0]}" if len(ids) == 1 else "league", ids if single.entity == "player" else [], ids if single.entity == "team" else [],
-                    table, [f"Seasons: {first} and {last}, the change between them", f"Measure: {label}"])
+        return Fact(f"{label}{' ' + where if where else ''} {words}", answer, "", f"{single.entity}:{ids[0]}" if len(ids) == 1 else "league", ids if single.entity == "player" else [], ids if single.entity == "team" else [],
+                    table, [f"Seasons: {first} and {last}, the change between them", f"Measure: {label}", *([f"Only games {where}"] if where else [])])
 
     both = values[first].dropna().index.intersection(values[last].dropna().index)
     change = (values[last][both] - values[first][both]).dropna()
@@ -217,14 +220,55 @@ def _change(db, s: StatQuery, seasons: list[str]) -> Fact:
     side = "rise" if s.order == "highest" else "drop"
     top = order.head(max(s.limit, 1))
     answer = f"Biggest {side} in {label} {words}: " + ", ".join(
-        f"{k}. {names[i]} {_signed(v, measure)} ({measure.show(values[first][i])} to {measure.show(values[last][i])})" for k, (i, v) in enumerate(top.items(), 1)) + "."
+        f"{k}. {names[i]} {_signed(_shown_change(values[first][i], values[last][i], measure), measure)} ({measure.show(values[first][i])} to {measure.show(values[last][i])})" for k, (i, v) in enumerate(top.items(), 1)) + "."
     detail = ("Qualified in both seasons: " + ", ".join(dict.fromkeys(notes)) + ".") if notes else ""
     table = {"columns": ["#", "Player" if single.entity == "player" else "Team", first, last, "Change"],
-             "rows": [[k, names[i], measure.show(values[first][i]), measure.show(values[last][i]), _signed(v, measure)] for k, (i, v) in enumerate(order.head(15).items(), 1)]}
+             "rows": [[k, names[i], measure.show(values[first][i]), measure.show(values[last][i]), _signed(_shown_change(values[first][i], values[last][i], measure), measure)] for k, (i, v) in enumerate(order.head(15).items(), 1)]}
     ids = [int(i) for i in order.index[:12]]
     return Fact(f"Change in {label} {words}", answer, detail, "league", ids if single.entity == "player" else [], ids if single.entity == "team" else [], table,
                 [f"Seasons: {first} and {last}, the change between them", f"Measure: {label}", f"{'Biggest rise' if s.order == 'highest' else 'Biggest drop'} first, top {s.limit}",
                  *([f"Minimum: {', '.join(dict.fromkeys(notes))}"] if notes else [])])
+
+
+def _shown_change(a: float, b: float, measure) -> float:
+    """The change between the two numbers as shown (rounded), so "25.6 to 26.1" reads +0.5, not +0.4."""
+    return round(float(b), measure.digits) - round(float(a), measure.digits)
+
+
+def _change_over(db, single: StatQuery, seasons: list[str], values: dict, measure, where: str, words: str) -> Fact:
+    """Someone named, over three or more seasons ("how has Booker's scoring changed over the years at home?"):
+    every season, then the change from the first to the last season he played."""
+    with use_scope(seasons[-1], single.season_type):
+        try:
+            subjects = qx._subjects(db, single)
+        except QueryError:
+            with use_scope(seasons[0], single.season_type):
+                subjects = qx._subjects(db, single)
+    key = "player_id" if single.entity == "player" else "nba_team_id"
+    label, parts, rows_out = measure.label, [], []
+    for p in subjects:
+        held = [(x, values[x].get(p[key])) for x in seasons]
+        played = [(x, v) for x, v in held if v is not None and not pd.isna(v)]
+        if not played:
+            parts.append(f"{p['full_name']} played in none of these seasons")
+            continue
+        listed = [f"{measure.show(v)} in {x}" for x, v in played]
+        kind = "" if single.season_type == "regular" else f" in the {KINDS[single.season_type].lower()}"
+        line = f"{p['full_name']}, {label}{' ' + where if where else ''}{kind}: {', '.join(listed[:-1])}{' and ' if len(listed) > 1 else ''}{listed[-1]}"
+        if len(played) > 1:
+            (x0, v0), (x1, v1) = played[0], played[-1]
+            line += f" ({_signed(_shown_change(v0, v1, measure), measure)} from {x0} to {x1})"
+        missing = [x for x, v in held if v is None or pd.isna(v)]
+        if missing:
+            line += f"; no games in {', '.join(missing)}"
+        parts.append(line)
+        change = _signed(_shown_change(played[0][1], played[-1][1], measure), measure) if len(played) > 1 else "–"
+        rows_out.append([p["full_name"], *[measure.show(v) if v is not None and not pd.isna(v) else "–" for _, v in held], change])
+    ids = [p[key] for p in subjects]
+    table = {"columns": ["Player" if single.entity == "player" else "Team", *seasons, "Change"], "rows": rows_out}
+    return Fact(f"{label}{' ' + where if where else ''}, {words}", "; ".join(parts) + ".", "", f"{single.entity}:{ids[0]}" if len(ids) == 1 else "league",
+                ids if single.entity == "player" else [], ids if single.entity == "team" else [], table,
+                [f"Seasons: {', '.join(seasons)}, each one, then the change from the first to the last", f"Measure: {label}", *([f"Only games {where}"] if where else [])])
 
 
 def _signed(value: float, measure) -> str:

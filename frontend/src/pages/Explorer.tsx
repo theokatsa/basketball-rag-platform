@@ -148,6 +148,7 @@ export function Explorer() {
         </div>
         {loading ? <Loading /> : !view ? <p className="status">No players match.</p> : (
           <>
+            <p className="scroll-hint">Swipe sideways to see the whole chart.</p>
             <div className="scatter-scroll">
               <div className="chart-stage">
                 <svg viewBox={`0 0 ${W} ${H}`} className="scatter" role="img" aria-label={`${y.label} against ${x.label} for ${view.dots.length} players`}>

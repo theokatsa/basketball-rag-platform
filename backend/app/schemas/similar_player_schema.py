@@ -16,12 +16,15 @@ class SimilarPlayerResponse(BaseModel):
     is_active: bool
     shared_traits: list[str] = []
     archetype: str | None = None
+    role: str | None = None  # the archetype's short name ("Shot creator")
+    own_role: str | None = None  # the same for the player asked about
     areas: list[dict] = []
     alike: list[dict] = []
     apart: list[dict] = []
     span: str = "season"  # "seasons": every season up to this one, the latest counting most
     seasons: list[dict] = []  # the other player's seasons and their weights, newest first
     own_seasons: list[dict] = []  # the same for the player asked about
+    aspects: list[dict] = []  # what the learned model does not see: size, impact, matchups, clutch, consistency
 
 
 class SimilarPlayerSearchRequest(BaseModel):
@@ -34,7 +37,8 @@ class SimilarPlayerSearchRequest(BaseModel):
     position: str | None = None
     is_active: bool | None = None
     team_id: int | None = None  # NBA team id
-    kind: Literal["overall", "style", "production"] = "overall"
+    kind: Literal["overall", "style", "production", "custom"] = "overall"
+    focus: list[str] = Field(default_factory=list, max_length=12)  # kind "custom": aspect keys from GET /search/aspects
     span: Literal["seasons", "season"] = "seasons"
 
     @model_validator(mode="after")

@@ -15,7 +15,7 @@ from pydantic import ValidationError
 
 from app.core.config import OPENROUTER_API_KEY, QUESTION_READER
 from app.core.scope import CURRENT_SEASON, KINDS, Scope, chat_seasons, scope, use_scope
-from app.services import conversation, fact_engine, llm_reader, opinion_service, query_executor, season_span, when
+from app.services import conversation, fact_engine, llm_reader, opinion_service, query_executor, season_compare, season_span, when
 from app.services.query_executor import QueryError
 from app.services.stat_query import StatQuery
 from app.services.cache import cached
@@ -27,7 +27,7 @@ from app.services import league_data
 from app.services.league_data import season_name
 from app.services.paraphrase_router import suggest
 from app.services.query_planner import Plan
-from app.services.question_reader import standalone
+from app.services.question_reader import Fact, standalone
 from app.services.retrieval import documents_for, plan_question, retrieve
 from app.services.text_utils import normalize_name
 
@@ -369,7 +369,7 @@ def rules_first(english: str) -> bool:
     from app.services import play_facts
     if len(chat_seasons()[0]) < 2:
         return False
-    return bool(play_facts.topics(english.lower()) or _RULES_FIRST.search(english))
+    return bool(play_facts.topics(english.lower()) or _RULES_FIRST.search(english) or season_compare.wanted(english))
 
 
 def _across(s: StatQuery) -> bool:
@@ -380,7 +380,7 @@ def _across(s: StatQuery) -> bool:
 # The word-matching reader knows one season. With several, these words tell it which, or that it cannot answer.
 _ACROSS_WORDS = re.compile(
     r"\b(?:each|every|all(?: the| three| of the)|last (?:two|three|\d+)|past (?:two|three|\d+)|previous (?:two|three|\d+)) seasons?\b|season by season|year by year"
-    r"|over the (?:years|seasons)|\bsince 20\d\d\b|\bimprov\w+|\bcareer\b|compared? (?:to|with) last season|from last season|(?:went|gone|go) (?:up|down)", re.I)
+    r"|over the (?:years|seasons)|through the years|over time|year[- ]over[- ]year|\bsince 20\d\d\b|\bimprov\w+|\bcareer\b|compared? (?:to|with) last season|from last season|(?:went|gone|go) (?:up|down)", re.I)
 _ROSTER_WORDS = re.compile(
     r"team-?mates?|play(?:ed|s)? (?:together|alongside)|play(?:ed|s)? with each other|which teams|what teams|teams (?:has|have|did) .{0,40}play"
     r"|(?:was|were|got|been) traded|changed teams", re.I)
@@ -441,11 +441,13 @@ def _season_in_words(db, english: str):
         lowest = bool(re.search(r"\b(?:fewest|least|lowest|worst)\b", english, re.I))
         return StatQuery(restated=f"The {'fewest' if lowest else 'most'} points a team scored in a single quarter.", entity="team", topic="single_game",
                          measure={"stat": "points"}, operation="rank", order="lowest" if lowest else "highest", limit=1, part="any_quarter")
+    if (compared := season_compare.read(db, english)) is not None:  # one player's or team's seasons side by side
+        return compared
     if _ACROSS_WORDS.search(english):
         if re.search(r"\bcareers?\b|all[- ]time|\bever\b|in history", english, re.I):
             return declined_text("other_season_or_career")
         if (across := _across_query(db, english, seasons)) is not None:
-            return across
+            return across  # a StatQuery, or why those games cannot be kept across seasons
         return "Questions across several seasons need a statistic and a player or team, for example \"LeBron James's points per game each season\" or \"who improved most in assists from last season\"."
     kind = _kind_in_words(english)
     now = scope().season
@@ -495,13 +497,30 @@ def _kind_of_days(db, season: str, first, last) -> str:
     return "regular"
 
 
-def _across_query(db, english: str, seasons: list[str]) -> StatQuery | None:
+# "Over the years": every season held, not only the last two.
+_OVER_YEARS = re.compile(r"over the (?:years|seasons)|through the years|over time|year[- ]over[- ]year|year by year|season by season|\b(?:each|every) season\b"
+                         r"|all (?:three|the|of the) seasons|across (?:the )?seasons|(?:last|past|previous) (?:three|3) seasons", re.I)
+# The games a question across seasons can keep, season by season; the rest are tied to one season's dates.
+ACROSS_SLICES = "home or away games, wins or losses, games against a team, a month, or the last games of each season"
+
+
+def unheld_slice(q) -> str | None:
+    """Words of a question across seasons that cannot be kept in every season (a date, a stretch, a situation), else None."""
+    if q.first or q.dates or q.day or q.start is not None or q.end is not None or q.rest is not None or q.round or q.opp_ids is not None or q.keep is not None or q.with_players:
+        said = ", ".join(q.scope) or "these games"
+        return f"Across seasons the games can be narrowed to {ACROSS_SLICES}, not to {said}: those are tied to one season. Ask about one season, or leave that part out."
+    return None
+
+
+def _across_query(db, english: str, seasons: list[str]) -> StatQuery | str | None:
     """Questions across seasons for the word-matching reader (2026-12-01): each season side by side, the seasons added
     up, or the change from one season to the next, calculated by season_span.py as the model's queries are."""
     from app.services import team_facts as tf
     from app.services.metrics import PLAYER_BY_KEY
     from app.services.question_reader import LEAST, WORST, parse, wants_total
     q = parse(english, db)
+    if said := unheld_slice(q):
+        return said
     team = (bool(q.teams) and not q.players) or (bool(re.search(r"\bteams?\b", english, re.I)) and not q.players)
     change = bool(re.search(r"improv\w*|progress\w*|jump\w*|increas\w*|(?:went|gone|go|goes) (?:up|down)|declin\w*|drop\w*|decreas\w*|compared? (?:to|with) last season|from last season|chang\w*", english, re.I))
     metrics = tf.team_metrics(q) if team else q.metrics
@@ -514,7 +533,8 @@ def _across_query(db, english: str, seasons: list[str]) -> StatQuery | None:
         span = "all"
     else:
         span = "each"
-    chosen = sorted(seasons)[-2:] if re.search(r"(?:last|past|previous) (?:two|2) seasons", english, re.I) else []
+    held = sorted(x for x in seasons if x <= scope().season)
+    chosen = held[-2:] if re.search(r"(?:last|past|previous) (?:two|2) seasons", english, re.I) else held if _OVER_YEARS.search(english) else []
     if change:
         order = "lowest" if re.search(r"declin\w*|drop\w*|decreas\w*|went down|gone down|worse|fell|fall", english, re.I) else "highest"
     else:
@@ -523,7 +543,8 @@ def _across_query(db, english: str, seasons: list[str]) -> StatQuery | None:
     team_names = [t["full_name"] for t in q.teams] if team else []
     return StatQuery(restated=english, entity="team" if team else "player", players=names, teams=team_names, on_teams=[t["full_name"] for t in q.roster] if not team else [],
                      measure={"stat": metric.key, "basis": "total" if wants_total(q, metric) else "per_game"}, operation="value" if names or team_names else "rank",
-                     order=order, limit=5, span=span, seasons=chosen, season=None, season_type=_kind_in_words(english))
+                     order=order, limit=5, span=span, seasons=chosen, season=None, season_type=_kind_in_words(english),
+                     home=q.home, won=q.won, opponents=[t["full_name"] for t in q.opponents], months=sorted(q.months or []), last_games=q.last)
 
 
 def _answer_question(db: Session, question: str, season: str | None, limit: int, previous: str | None = None, query: dict | None = None, reader: str | None = None,
@@ -615,6 +636,14 @@ def _answer_question(db: Session, question: str, season: str | None, limit: int,
                     return _from_query(db, found, resolved, season, limit, "rules", reading) | {"reader_note": note}
             except QueryError as error:
                 return _declined(str(error), resolved, "rules", None, note)
+        if isinstance(found, Fact):  # seasons compared side by side (season_compare.py)
+            _step("Calculating each season from its box scores", found.plan)
+            result = _answer(db, resolved, season, limit, question, fact=found, started=time.perf_counter())
+            # The badge names every season compared; the season a follow-up stays in is unchanged.
+            result["season"] = {**result["season"], "label": found.plan[0].removeprefix("Seasons compared: ")}
+            signals = {"reader": "rules", "calculated": True, "agree": None, "fallback": reading is not None, "conditions": 0, "topic": "compare"}
+            return result | {"understood": resolved, "reader": "rules", "reader_note": note, **_reading_info(reading), "signals": signals,
+                             "confidence": confidence(signals, result["provider"])}
         if isinstance(found, Scope):
             with use_scope(found):
                 return _answer_question(db, resolved, None, limit, previous, None, "rules-after-llm", history)
@@ -678,6 +707,13 @@ def _from_query(db: Session, s: StatQuery, question: str, season: str | None, li
         agree = _agreement(db, question, season, fact) if reader == "llm" else None
     understood = f"{s.restated or question} (players and teams)" if both else s.restated or question
     result = _answer(db, understood, season, limit, question, fact=fact, started=started)
+    if _across(s) and s.topic != "roster":  # the badge names the seasons counted; a follow-up still stays in this season
+        try:
+            counted = season_span.seasons_of(s)
+            kind = "" if s.season_type == "regular" else f" {KINDS[s.season_type].lower()}"
+            result["season"] = {**result["season"], "label": " · ".join(counted) + kind}
+        except QueryError:
+            pass
     signals = {"reader": reader, "calculated": True, "agree": agree, "fallback": False, "conditions": len(s.conditions), "topic": s.topic}
     return result | {"understood": understood, "reader": reader, "query": s.model_dump(), "reader_note": "", **_reading_info(reading),
                      "signals": signals, "confidence": confidence(signals, result["provider"])}
