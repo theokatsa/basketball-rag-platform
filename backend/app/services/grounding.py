@@ -8,10 +8,20 @@ from app.services.text_utils import normalize_name
 _NUMBER = re.compile(r"(?<![\w.])\d+(?:,\d{3})*(?:\.\d+)?")
 _CITATION = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
 _SEASON = re.compile(r"\b\d{4}[-–]\d{2}\b")
+# "assists per 36", "per 100 possessions": a unit, not a statistic of anyone's (found 2026-12-16: "36 (Jamal Murray)").
+_UNIT = re.compile(r"\bper[- ](?:36|48|100)\b", re.I)
+# "The two players have a similarity of 0.74": a number of a pair belongs to no one of them alone.
+_PAIR = re.compile(r"\b(?:the two(?: players)?|both(?: players| of them)?|the pair|together)\b")
+# "Jaylen Brown and Anthony Edwards ... 95 and 98, respectively": names and numbers in the same order.
+_RESPECTIVELY = re.compile(r"(?:[^.!?;]|\.(?=\d))*\brespectively\b(?:[^.!?;]|\.(?=\d))*")
+
+
+def _plain(value: str) -> str:
+    return _UNIT.sub(" per unit ", _SEASON.sub(" ", value))
 
 
 def _numbers(value: str) -> list[str]:
-    return [n.replace(",", "") for n in _NUMBER.findall(_SEASON.sub(" ", value))]
+    return [n.replace(",", "") for n in _NUMBER.findall(_plain(value))]
 
 
 def citations(answer: str) -> list[int]:
@@ -47,19 +57,30 @@ _AFFILIATION = re.compile(r"(?:\bfor|\bwith|\bof|\bon) the $")
 def attributed(text: str, names: tuple[str, ...]) -> list[tuple[str | None, str]]:
     """Each number with the player or team named last before it ("Giannis Antetokounmpo 30.4, Nikola Jokić 29.6").
     A name that only says whom someone plays for ("for the Denver Nuggets") does not become the owner."""
-    plain = normalize_name(_SEASON.sub(" ", text))
+    plain = normalize_name(_plain(text))
     found = [(m, name) for name, rx in _patterns(names) for m in rx.finditer(plain)]
+    # A surname inside someone else's full name is not that player: "Anthony" of "Anthony Edwards" is not Cole Anthony.
+    found = [(m, name) for m, name in found
+             if not any(o.start() <= m.start() and m.end() <= o.end() and o.end() - o.start() > m.end() - m.start() for o, _ in found)]
     spans = [(m.start(), m.end()) for m, _ in found]
     context = [(m.start(), m.end()) for m, _ in found if _AFFILIATION.search(plain[max(0, m.start() - 9):m.start()])]
     inside = lambda at, among: any(a <= at < b for a, b in among)  # noqa: E731
     marks = [(m.start(), 0, name) for m, name in found if not inside(m.start(), context)]
+    marks += [(m.start(), 0, None) for m in _PAIR.finditer(plain)]
     marks += [(m.start(), 1, m.group().replace(",", "")) for m in _NUMBER.finditer(plain) if not inside(m.start(), spans)]  # not the 76 of "76ers"
+    marks.sort(key=lambda mark: (mark[0], mark[1]))
+    paired = {}  # the position of a number -> its owner, in a sentence with "respectively"
+    for s in _RESPECTIVELY.finditer(plain):
+        who = list(dict.fromkeys(v for at, kind, v in marks if s.start() <= at < s.end() and kind == 0 and v))
+        numbers = [at for at, kind, _ in marks if s.start() <= at < s.end() and kind == 1]
+        if len(who) >= 2 and len(who) == len(numbers):
+            paired.update(zip(numbers, who))
     out, current = [], None
-    for _, kind, value in sorted(marks):
+    for at, kind, value in marks:
         if kind == 0:
             current = value
         else:
-            out.append((current, value))
+            out.append((paired.get(at, current), value))
     return out
 
 

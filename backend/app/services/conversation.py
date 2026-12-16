@@ -25,6 +25,7 @@ import re
 
 from app.core.scope import CURRENT_SEASON, KINDS, Scope, use_scope
 from app.services import league_data as data
+from app.services.text_utils import normalize_name
 
 KEEP_TURNS = 8  # memos read back for the next question
 # A question across seasons (rag_service._ACROSS_WORDS): a follow-up naming only a kind of games keeps every season
@@ -35,6 +36,7 @@ SLICE_LEAD = re.compile(r"^\s*(?:and|but|ok(?:ay)?|so|also|then|now)?[,\s]*(?:(?
 SLICE = re.compile(r"\s*(against|vs\.?|versus|at home|on the road|away|in wins|in losses|when|without|with"
                    rf"|in {MONTH_WORDS.pattern}|in (?:the|his|their|its) (?:last|first) \d+ games)", re.I)
 LEAD = re.compile(r"^\s*(?:and|but|ok(?:ay)?|so|also|then|now)?[,\s]*(?:(?:what|how) about|how 'bout|what of|same (?:for|with)|and for|and in|and on|and at|and)\s+", re.I)
+WHY = re.compile(r"^\s*(?:and|but|so|ok(?:ay)?|then)?[,\s]*(?:why|how come|what makes|explain why)\b", re.I)
 HE = re.compile(r"\b(?:he|him|himself|she|her|this player|that player|the same player)\b", re.I)
 HIS = re.compile(r"\b(?:his|her)\b", re.I)
 THEY = re.compile(r"\b(?:they|them|this team|that team|the same team)\b", re.I)
@@ -64,6 +66,11 @@ def memo(db, question: str, result: dict) -> dict:
     kind = (result.get("season") or {}).get("kind") or "regular"
     out = {"question": question, "understood": result.get("understood") or question, "answer": (result.get("answer") or "")[:400], "provider": result.get("provider", ""),
            "season": season, "kind": kind, "players": [], "teams": [], "named_players": [], "named_teams": [], "rows": [], "game": None, "where": [], "stat": ""}
+    # A list of who could take over someone's role (team_facts.replacement_answer): "why is Murray the one?" is about that.
+    plan = [s for s in result.get("plan") or [] if isinstance(s, str)]
+    out["replacing"] = next((s.removeprefix("Leaving: ") for s in plan if s.startswith("Leaving: ")), "")
+    out["next_to"] = next((s.removeprefix("Next to: ") for s in plan if s.startswith("Next to: ")), "")
+    out["candidate"] = next((s.removeprefix("Candidate: ") for s in plan if s.startswith("Candidate: ")), "")  # after "why Murray?"
     if result.get("provider") in ("declined", "clarify"):
         return out
     try:
@@ -378,6 +385,23 @@ def resolve(db, question: str, memory: list[dict] | None) -> tuple[str, list[str
             text = text[:m.start()] + name + text[m.end():]
             notes.append(f"“{m.group()}” is {name}, from the last list")
             players, teams = _named(db, text)
+
+    # "why is Murray the ideal replacement?", "why him?", "why not the second one?" after a list of who could take over a
+    # player's role: why that candidate, for the player who leaves (team_facts.replacement_why)
+    # Only a question about the choice: "why did Murray score 40?" after the list is a question of its own.
+    about_pick = WHY.match(text) and (HE.search(text) or len(text.split()) <= 4 or re.search(
+        r"\bwhy not\b|\b(?:replac\w*|pick\w*|choice|chose|chosen|options?|candidates?|ideal|best|top|first|right one|number one|better|ahead|instead|rather|over|fit\w*|match\w*)\b", text, re.I))
+    if about_pick and (gone := last.get("replacing")) and not teams:
+        listed = [r for r in last.get("rows") or [] if r != gone]
+        plain = normalize_name(text)
+        pick = next((r for r in listed if any(len(w) > 2 and re.search(rf"(?<!\w){re.escape(w)}(?!\w)", plain) for w in normalize_name(r).split())), None)
+        pick = pick or next((p for p in players if p != gone), None)
+        if not pick and not players:  # "why him?", "why the first one?": the one just explained, else the first of the list
+            pick = last.get("candidate") or (listed[0] if listed else None)
+        if pick:
+            text = f"Why is {pick} a good replacement for {gone}" + (f" next to {last['next_to']}" if last.get("next_to") else "") + "?"
+            notes.append(f"Why {pick}, among the players who could replace {gone}")
+            return text, notes
 
     # "show me them", "list them": the plays or games the last answer counted
     if SHOW.match(text) and last.get("counted"):

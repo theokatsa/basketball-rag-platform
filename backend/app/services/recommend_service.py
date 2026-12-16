@@ -15,7 +15,7 @@ from app.services.audience_service import links, viewers
 from app.services.insight_service import SKILLS, load_profiles, main_position
 from app.services.similarity_service import blended, explain, matrix, role_name
 from app.services.stat_vectors import load_season
-from app.services.style_model import similarity
+from app.services.style_model import shares_position, similarity
 
 WEIGHTS = {"favorites": 3.0, "compared": 2.0, "viewed": 1.0}
 RECENCY = 0.9  # each older view counts a little less
@@ -206,7 +206,7 @@ def team_targets(db, team_id: int, limit: int = 8, max_age: int | None = None, p
 #   level     is as good: the overall score (insight_service), so a player who only looks alike does not win
 #   fit       fits next to the partners: covers their weaker skills without needing the same ball (player_fit's rule)
 REPLACE_WEIGHTS = {"like": 0.45, "level": 0.35, "fit": 0.20}
-REPLACE_GAMES, REPLACE_MINUTES = 30, 20
+REPLACE_GAMES, REPLACE_MINUTES = 30, 20  # and a candidate shares a listed position with the player who leaves (style_model.shares_position)
 
 
 def _fit_next_to(partner: dict, p: dict) -> float:
@@ -223,8 +223,8 @@ def _z(values: np.ndarray) -> np.ndarray:
     return (values - values.mean()) / (values.std() or 1)
 
 
-def replacement(db, team_id: int | None, leaving_id: int, partner_ids: list[int], limit: int = 6, max_age: int | None = None) -> dict | None:
-    """Players elsewhere who could take over the role of `leaving_id`, next to `partner_ids`, on `team_id`."""
+def _ranked(db, team_id: int | None, leaving_id: int, partner_ids: list[int], max_age: int | None = None) -> dict | None:
+    """Every candidate to take over `leaving_id`'s role, with the three measures and the weighed total."""
     profiles, folk = load_profiles(db), data.people(db)
     ids, vectors = matrix(db)
     place = {p: n for n, p in enumerate(ids)}
@@ -237,6 +237,7 @@ def replacement(db, team_id: int | None, leaving_id: int, partner_ids: list[int]
     pool = [p for p in profiles.values()
             if p["player_id"] in place and p["player_id"] in folk.index and p["player_id"] != leaving_id and p["player_id"] not in partner_ids
             and folk.at[p["player_id"], "team"] != team_id and p["games"] >= REPLACE_GAMES and p["mpg"] >= REPLACE_MINUTES
+            and shares_position(folk.at[leaving_id, "position"] if leaving_id in folk.index else None, folk.at[p["player_id"], "position"])
             and (max_age is None or (folk.at[p["player_id"], "age"] or 99) <= max_age)]
     if not pool:
         return None
@@ -244,6 +245,16 @@ def replacement(db, team_id: int | None, leaving_id: int, partner_ids: list[int]
     level = np.array([min(p["score"], gone["score"]) for p in pool], dtype=float)  # better than him is no extra credit
     fit = np.array([np.mean([_fit_next_to(q, p) for q in partners]) for p in pool]) if partners else np.zeros(len(pool))
     total = REPLACE_WEIGHTS["like"] * _z(like) + REPLACE_WEIGHTS["level"] * _z(level) + (REPLACE_WEIGHTS["fit"] * _z(fit) if partners else 0)
+    return {"team_id": team_id, "gone": gone, "partners": partners, "pool": pool, "like": like, "level": level, "fit": fit, "total": total,
+            "profiles": profiles, "folk": folk}
+
+
+def replacement(db, team_id: int | None, leaving_id: int, partner_ids: list[int], limit: int = 6, max_age: int | None = None) -> dict | None:
+    """Players elsewhere who could take over the role of `leaving_id`, next to `partner_ids`, on `team_id`."""
+    r = _ranked(db, team_id, leaving_id, partner_ids, max_age)
+    if r is None:
+        return None
+    team_id, gone, partners, pool, like, fit, total = r["team_id"], r["gone"], r["partners"], r["pool"], r["like"], r["fit"], r["total"]
     order = np.argsort(-total)[:limit]
     before, after = team_needs(db, team_id), team_needs(db, team_id, {leaving_id})
     lost = sorted((k for k in SKILLS if before.get(k, 0) - after.get(k, 0) > 0.15), key=lambda k: after[k] - before[k])[:3] if before else []
@@ -258,3 +269,69 @@ def replacement(db, team_id: int | None, leaving_id: int, partner_ids: list[int]
     return {"team_id": team_id, "leaving": {"player_id": leaving_id, "score": int(gone["score"]), "fit": own_fit}, "partners": [q["player_id"] for q in partners],
             "lost": [SKILLS[k] for k in lost], "candidates": picked, "pool": len(pool),
             "fit_rank": None if own_fit is None else int((fit > own_fit).sum()) + 1}  # where he himself would stand among the candidates
+
+
+def replacement_for(db, leaving_id: int, partner_ids: list[int] | None = None, limit: int = 6) -> dict | None:
+    """The replacement list as the player and team pages show it: next to his team's two best other players (by
+    overall score, 20+ minutes a game) unless partners are given, with each candidate's projected points next
+    season (projection_service, an 80% range) beside the ranking, which itself stays on the seasons played."""
+    from app.services.projection_service import projections
+
+    profiles = load_profiles(db)
+    gone = profiles.get(leaving_id)
+    if gone is None:
+        return None
+    if partner_ids is None:
+        mates = [p for p in profiles.values() if p["nba_team_id"] == gone["nba_team_id"] and p["player_id"] != leaving_id and p["mpg"] >= 20]
+        partner_ids = [p["player_id"] for p in sorted(mates, key=lambda p: -p["score"])[:2]]
+    result = replacement(db, None, leaving_id, partner_ids, limit)
+    if result is None:
+        return None
+    ahead = projections("next")
+    for c in [result["leaving"], *result["candidates"]]:
+        row = ahead["players"].get(str(c["player_id"]))
+        c["next_points"] = row.get("points") if row else None
+    return result | {"weights": REPLACE_WEIGHTS, "next_season": ahead["next"]}
+
+
+def replacement_case(db, team_id: int | None, leaving_id: int, partner_ids: list[int], candidate_id: int) -> dict | None:
+    """Why one player stands where he does among the candidates to take over `leaving_id`'s role ("why is Murray the
+    ideal replacement for Booker?"): the same three measures as replacement(), his place on each, and where the two
+    players are alike and apart. A player outside the candidates gets the rule that left him out."""
+    r = _ranked(db, team_id, leaving_id, partner_ids)
+    if r is None:
+        return None
+    pool, like, level, fit, total, folk = r["pool"], r["like"], r["level"], r["fit"], r["total"], r["folk"]
+    ids = [p["player_id"] for p in pool]
+    out = {"team_id": r["team_id"], "leaving": {"player_id": leaving_id, "score": int(r["gone"]["score"])}, "pool": len(pool),
+           "partners": [q["player_id"] for q in r["partners"]], "weights": {k: v for k, v in REPLACE_WEIGHTS.items() if k != "fit" or r["partners"]}}
+    if candidate_id not in ids:
+        p = r["profiles"].get(candidate_id)
+        if candidate_id == leaving_id:
+            reason = "he is the player who leaves"
+        elif candidate_id in out["partners"]:
+            reason = "he is one of the players the replacement plays next to"
+        elif p is None or candidate_id not in folk.index:
+            reason = "he has no full profile in the current season"
+        elif folk.at[candidate_id, "team"] == r["team_id"]:
+            reason = "he already plays for the same team, and the candidates come from other teams"
+        elif not shares_position(folk.at[leaving_id, "position"] if leaving_id in folk.index else None, folk.at[candidate_id, "position"]):
+            reason = f"the candidates share a position with him, and {folk.at[candidate_id, 'position'].lower()} and {str(folk.at[leaving_id, 'position']).lower()} do not"
+        else:
+            reason = f"the candidates played {REPLACE_GAMES}+ games at {REPLACE_MINUTES}+ minutes a game, and he played {p['games']} at {p['mpg']:.1f}"
+        return out | {"candidate": {"player_id": candidate_id}, "in_pool": False, "reason": reason}
+    n = ids.index(candidate_id)
+    order = list(np.argsort(-total))
+    z = {"like": _z(like)[n], "level": _z(level)[n], **({"fit": _z(fit)[n]} if r["partners"] else {})}
+    p = pool[n]
+    ex = explain(db, leaving_id, candidate_id, "seasons")
+    top = pool[order[0]]
+    return out | {
+        "in_pool": True,
+        "candidate": {"player_id": candidate_id, "rank": order.index(n) + 1, "like": float(like[n]), "like_rank": int((like > like[n]).sum()) + 1,
+                      "score": int(p["score"]), "score_rank": int(sum(q["score"] > p["score"] for q in pool)) + 1,
+                      "fit_rank": int((fit > fit[n]).sum()) + 1 if r["partners"] else None, "z": {k: float(v) for k, v in z.items()}},
+        "top": None if order[0] == n else {"player_id": top["player_id"], "like": float(like[order[0]]), "score": int(top["score"])},
+        "next": None if order.index(n) + 1 >= len(order) else {"player_id": pool[order[order.index(n) + 1]]["player_id"]},
+        "alike": ex["alike"], "apart": ex["apart"], "typical_like": float(np.median(like)),
+    }

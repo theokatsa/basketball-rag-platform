@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useSeasonView } from '../season';
 import { useApp } from '../AppContext';
 import { Avatar } from '../components/Avatar';
+import { ChevronIcon } from '../components/Icons';
 import { LoadError, Loading, PageHead, PlayerCell, RowActions, Segmented, TeamLogo } from '../components/Common';
 import { TeamSelect } from '../components/Dropdown';
 import { Pagination, usePaged } from '../components/Pagination';
@@ -40,7 +41,7 @@ function ProjectionCell({ call, stat, checking }: { call?: Call; stat: ReturnTyp
 }
 
 export function YoungTalent() {
-  const { players, totals, loading, error, open } = useApp();
+  const { players, totals, loading, error, open, navigate } = useApp();
   const season = useSeasonView();
   const [maxAge, setMaxAge] = usePersisted('young-age', '22');
   const [position, setPosition] = usePersisted('young-pos', '');
@@ -118,7 +119,10 @@ export function YoungTalent() {
               <h2>{checking ? `How last year's calls for ${proj.next} turned out` : `Biggest projected jumps in ${proj.next}`}</h2>
               <p className="count-label">{checking ? `Projected from ${proj.season}, before ${proj.next} was played, beside what really happened.` : `${projStat.label} per game, projected from ${proj.season} with a likely range, among players on 20 or more minutes a game.`}</p>
             </div>
-            <Segmented label="Projections" value={view} options={[['next', 'Next season'], ['check', "Check last year's"]]} onChange={setView} />
+            <div className="proj-head-actions">
+              <Segmented label="Projections" value={view} options={[['next', 'Next season'], ['check', "Check last year's"]]} onChange={setView} />
+              <button type="button" className="more-link" onClick={() => navigate('projections')}>Every player<ChevronIcon /></button>
+            </div>
           </div>
           {jumps.length ? (
             <div className="jump-grid">
@@ -157,7 +161,7 @@ export function YoungTalent() {
         </section>
       )}
       {proj?.test && tested && (
-        <p className="radar-note">How projections work: a model learned from {proj.trained_on.map((t) => t.replace(' -> ', ' → ')).join(' and ')} how players' numbers change from one season to the next, from their age and their season. Tested on {proj.test.replace(' -> ', ' → ')}, which it never saw, it missed {projStat.label.toLowerCase()} by {tested.mae.model.toFixed(2)} per game on average, against {tested.mae.same.toFixed(2)} for assuming nobody changes; the real number fell inside the likely range {Math.round(tested.range_80_inside * 100)}% of the time. A projection assumes the player plays next season.</p>
+        <p className="radar-note">How projections work: a model learned from {proj.trained_on.map((t) => t.replace(' -> ', ' → ')).join(' and ')} how players' numbers change from one season to the next, from their age, their season and their past seasons. Tested on {proj.test.replace(' -> ', ' → ')}, which it never saw, it missed {projStat.label.toLowerCase()} by {tested.mae.model.toFixed(2)} per game on average, against {tested.mae.same.toFixed(2)} for assuming nobody changes; the real number fell inside the likely range {Math.round(tested.range_80_inside * 100)}% of the time. A projection assumes the player plays next season.</p>
       )}
     </>
   );

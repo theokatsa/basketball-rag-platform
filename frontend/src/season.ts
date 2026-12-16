@@ -72,7 +72,7 @@ export function useSwitching(): boolean { return useSyncExternalStore(subscribeB
  * Home and the Analysis pages always show the current regular season, with no picker: opening one
  * resets the choice (the page the visitor came from keeps it in its own address, so Back restores it).
  */
-export const CURRENT_ONLY = ['home', 'explorer', 'shotlab', 'young', 'form', 'lineup'];
+export const CURRENT_ONLY = ['home', 'explorer', 'shotlab', 'young', 'projections', 'form', 'lineup'];
 export function resetScope() { setScope({ season: null, kind: 'regular' }, undefined, true); }
 
 /** quiet: no fading, for a reset that comes with opening another page. */

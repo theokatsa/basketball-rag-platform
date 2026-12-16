@@ -3,7 +3,7 @@ import { useApp } from '../AppContext';
 import type { View } from '../types';
 
 const MAIN: [View, string][] = [['home', 'Home'], ['players', 'Players'], ['top', 'Top players'], ['teams', 'Teams'], ['games', 'Games'], ['scout', 'Scout']];
-const TOOLS: [View, string, string][] = [['explorer', 'Stat Explorer', 'Plot any two stats'], ['shotlab', 'Shot Lab', 'Best shooters by zone'], ['young', 'Young talent', 'Best players by age'], ['rookies', 'Rookies', 'The rookie class and its leaders'], ['form', 'Hot and cold', 'Last 10 games'], ['lineup', 'Lineup Builder', 'Test five players'], ['how', 'How it works', 'The pipeline and the tests'], ['judge', 'Judge similar players', 'Help test the similarity model']];
+const TOOLS: [View, string, string][] = [['projections', 'Next season', 'Projections for every player'], ['explorer', 'Stat Explorer', 'Plot any two stats'], ['shotlab', 'Shot Lab', 'Best shooters by zone'], ['young', 'Young talent', 'Best players by age'], ['rookies', 'Rookies', 'The rookie class and its leaders'], ['form', 'Hot and cold', 'Last 10 games'], ['lineup', 'Lineup Builder', 'Test five players'], ['how', 'How it works', 'The pipeline and the tests'], ['judge', 'Judge similar players', 'Help test the similarity model']];
 
 export function Nav({ view }: { view: View }) {
   const { navigate, favoriteIds, compareIds, error, user } = useApp();

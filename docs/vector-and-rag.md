@@ -1391,3 +1391,103 @@ The answer's season badge names every season counted. Checked by SQL: Booker's h
 points in 2023-24 and 2 at 20.0 in 2025-26, and none in 2024-25 (the Suns missed the playoffs), as the chat answers.
 The conversation is in the live development set (c9; 67 of 67), and the 63 earlier answers are unchanged word for
 word. Evaluation is pinned to one season and reaches none of this.
+
+### 31.4 Gemini as a second provider (2026-12-16)
+
+The OpenRouter account ran out of credit, so the site can now also use Google's Gemini through its
+OpenAI-compatible endpoint (`https://generativelanguage.googleapis.com/v1beta/openai`). `LLM_PROVIDER=gemini` in
+`.env` switches both the reader and the writer; `GEMINI_API_KEY` and `GEMINI_MODEL` hold the key and the model
+(`app/core/config.py`). The requests are the same as before; three things only OpenRouter understands are sent only
+there: its two identifying headers, `usage: {include: true}` on streamed answers (Gemini gets the OpenAI form,
+`stream_options.include_usage`) and `provider.require_parameters` on the reader's structured output.
+
+What the first checks showed:
+
+- **Thinking cut answers off.** Gemini Flash thinks before it answers, and the thinking counts against `max_tokens`.
+  With the default setting one answer took 22 s and came back cut off (`finish_reason: length`, after 29 visible
+  tokens of 800); with `reasoning_effort: minimal` the whole answer came back in about 5 s. `GEMINI_REASONING`
+  (default `minimal`) sets it for the reader and the writer.
+- **The free tier allows 20 requests a day per model.** A question uses one or two reader requests and one writer
+  request, so about ten questions a day per model. When Gemini answers 429 (limit reached) the model is paused for ten
+  minutes, as after 402 (no credit), and the rules read the question; the writer is skipped while paused.
+- **Models.** `gemini-3.8-flash` did not answer within 60 s; `gemini-2.5-flash` is closed to new users;
+  `gemini-3.5-flash` and `gemini-3.5-flash-lite` answered. Each has its own daily count.
+- **Reading and writing.** `gemini-3.5-flash` read "How many points did Jokic average this season?", "Who had the
+  most assists in the 2024-25 playoffs?" and "Best three point shooters on the Celtics last season, at least 100
+  attempts" into the intended query (team, playoffs, a 100-attempt minimum). In the chat page `gemini-3.5-flash-lite`
+  read the Jokic and Celtics questions and resolved the follow-up "And in the playoffs?" to Jokic in the 2025-26
+  playoffs. Its written answers passed the number check. The reader took 4-10 s (GPT-4o-mini: median 2.8 s) and about 10,000 prompt tokens.
+
+Results measured with GPT-4o-mini stay as they are; a Gemini run of the development sets would be a separate run under
+its own name, and a model comparison, not a replacement.
+
+### 31.5 Replacing a player: "next season", "why him?" and the number check (2026-12-16)
+
+A chat of the user's showed three faults around replacement questions (`team_facts.replacement_answer`):
+
+1. **"Who should replace Booker next season?" was declined**, because "next season" is in the planner's list of
+   topics the database does not hold (`query_planner.OTHER_TOPICS`). A replacement is chosen from the seasons played,
+   so on the live site "next season" no longer declines a question that asks to replace, sign or succeed someone. Such
+   an answer now adds each candidate's projected points for the next season with the 80% range (the Young Talent
+   model, 31.1); the ranking itself stays on the seasons played.
+2. **"Why is Murray the ideal replacement?" was read as "who could replace Murray"**, and answered with Murray's
+   replacements. A new answer, `team_facts.replacement_why` with `recommend_service.replacement_case`, explains one
+   candidate with the same ranking the list used (plays like him 45%, his level 35%, fit next to partners 20%): his
+   rank among all candidates, his place on each measure, the player ranked first when it is someone else, where the
+   two players are alike and where they differ most (`similarity_service.explain`), and the rule that left him out
+   when he is no candidate. The chat's memo of a replacement answer keeps who leaves and who was explained
+   (`conversation.memo`: `replacing`, `next_to`, `candidate`), so "why is Murray the ideal replacement?", "why not
+   Jaylen Brown?" and "why him?" become "Why is Jamal Murray a good replacement for Devin Booker?"; a "why" question
+   about something else is left alone. The surname is matched against the list just shown, so "Murray" is Jamal
+   Murray. Replacement questions go to the word-matching reader first (`rag_service._REPLACING`): the structured
+   query has no field for them, and the model's reading only added a warning that it "could not use this question".
+3. **The number check flagged correct sentences.** "Anthony Edwards ... 95 and 98, respectively" gave 95 to Cole
+   Anthony, because "Anthony" also matched his surname; "assists per 36" gave the 36 to a player; and "the two
+   players have a similarity of 0.74" gave the pair's number to one of them. `grounding.attributed` now drops a
+   surname found inside another player's full name, pairs names and numbers in order in a sentence with
+   "respectively", reads "per 36/48/100" as a unit, and gives a pair's number to no one.
+
+Checked on the user's questions in the chat page and in the live development set (conversation c10; 70 of 70, the
+67 earlier answers unchanged word for word); 167 unit tests pass.
+
+### 31.6 A page for next season, and the machine learning on the home page (2026-12-16)
+
+- **Next season** (`frontend/src/pages/Projections.tsx`, `#projections`, first in the Analysis menu): the projections
+  of 31.1 for every projected player, not only the young. A report card of the test on the held-out season for each
+  of the six numbers (average miss of the model, of "nobody changes" and of the age curve, and how often the real
+  number fell inside the likely range); the five biggest projected risers and fallers among players on 20+ minutes;
+  a table with the likely range drawn as a bar (projection, this season, and, in "Check last year's calls", what
+  really happened); and how the model is made and what it cannot know. Filters: statistic, age group, position, team.
+- **Home** (`Home.tsx`): the hero's first button opens the AI Scout, three sample questions open it and ask at once
+  (the chat's `ask-pending`), and a band "The machine learning inside" shows the four parts that learned from data,
+  each with its measured result read live from the evaluation files (`/evaluation/summary`, the projections' test):
+  the Scout chat (model reader against word rules on the third set), Find similar (a player's own next season found
+  first: learned model against twelve averages), next-season projections (points miss against "no change"), and the
+  blind test by people (`#judge`).
+
+### 31.7 Projections learn from 25 seasons, and how stars age (2026-12-16)
+
+The first projection model (31.1) learned from one pair of seasons. Its clearest fault: established stars past
+30 were projected to fall like any player of their age. On the check season, stars aged 32+ (top 50 by Game Score)
+came out 1.6 Game Score and 1.9 points too low; Curry was projected 21.1 points and scored 26.6.
+
+- **More seasons.** `backend/scripts/fetch_history.py` downloads 2000-01 .. 2022-23 regular-season totals and rates
+  (NBA leaguedashplayerstats through nba_api) into `data/history/<season>.parquet`: on this computer, not in
+  Supabase, used only for training. Training now has 22 pairs (2002-03 -> 2003-04 .. 2023-24 -> 2024-25, about 8,000
+  player-seasons) instead of about 400; the test pair is still 2024-25 -> 2025-26.
+- **History features.** The player's level over his last three seasons (games-weighted, 5-4-3), his best season so
+  far, seasons played and last season's games. One good season regresses; three are a level.
+- **Ageing by level and era.** Age crossed with level (overall, past 30, under 25) and with the era; a season pair
+  six years older counts half.
+- **How it was chosen.** On the 2023-24 -> 2024-25 pair, training on the pairs before it; the test pair was scored
+  once the choice was made. Variants tried there (Game Score miss / bias of stars aged 32+, real minus projected):
+  two seasons, old features 1.724 / +0.39; all seasons 1.709 / +0.64; + history 1.689 / +0.70; + age by level, era
+  and recency 1.674 / +0.02 (chosen). Gradient-boosted trees: 1.701.
+- **Test (2024-25 -> 2025-26), before -> after.** Average miss: minutes 4.03 -> 3.89, points 2.63 -> 2.61, rebounds
+  0.88 -> 0.84, assists 0.71 -> 0.69, true shooting 3.42 -> 3.20, Game Score 2.17 -> 2.10. Stars aged 32+ (9
+  players): bias +1.60 -> +0.58 Game Score, +1.92 -> +1.17 points. Top-15 players now lean slightly the other way
+  (-0.63 Game Score, -0.79 points), and the points miss of the top 15 rose a little (2.01 -> 2.17): 15 players, so
+  noise is large. Per-group numbers are in `evaluation/results/projections.json` (`groups`).
+- **What it still cannot do.** It still projects most players in their late 30s to fall, because history says so:
+  of 29 seasons since 2000-01 where a player aged 34+ scored 20+ a game, 25 were followed by a drop (2.5 points on
+  average). Curry 2026-27: 23.4 points, likely range 19.7-26.6 (was 22.7).

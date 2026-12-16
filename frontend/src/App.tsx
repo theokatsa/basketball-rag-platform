@@ -23,6 +23,7 @@ import { Team, Teams } from './pages/Teams';
 import { TopPlayers } from './pages/TopPlayers';
 import { Rookies } from './pages/Rookies';
 import { YoungTalent } from './pages/YoungTalent';
+import { Projections } from './pages/Projections';
 import { MAX_COMPARE } from './stats';
 import type { GameLog, PlayerDetailData, PlayerProfile, PlayerRecord, ScoutNote, SeasonStat, ShotRecord, SimilarPlayerResult, SortKey, User, UserState, View } from './types';
 import { useDirectory } from './useDirectory';
@@ -41,11 +42,11 @@ const HISTORY_LENGTH = 12;
 type Route = { view: View; id?: number };
 const FOOTER: [string, [View, string][]][] = [
   ['Explore', [['players', 'Players'], ['top', 'Top players'], ['teams', 'Teams'], ['games', 'Games']]],
-  ['Analysis', [['scout', 'Scout'], ['explorer', 'Stat Explorer'], ['shotlab', 'Shot Lab'], ['lineup', 'Lineup Builder'], ['form', 'Hot and cold'], ['young', 'Young talent'], ['rookies', 'Rookies']]],
+  ['Analysis', [['scout', 'Scout'], ['explorer', 'Stat Explorer'], ['shotlab', 'Shot Lab'], ['lineup', 'Lineup Builder'], ['form', 'Hot and cold'], ['projections', 'Next season'], ['young', 'Young talent'], ['rookies', 'Rookies']]],
   ['Your lists', [['shortlist', 'Shortlist'], ['compare', 'Compare'], ['account', 'Account']]],
   ['The thesis', [['how', 'How it works'], ['judge', 'Judge similar players']]],
 ];
-const PLAIN_VIEWS: View[] = ['home', 'players', 'top', 'teams', 'games', 'login', 'account', 'scout', 'explorer', 'shotlab', 'young', 'rookies', 'form', 'lineup', 'shortlist', 'compare', 'how', 'judge'];
+const PLAIN_VIEWS: View[] = ['home', 'players', 'top', 'teams', 'games', 'login', 'account', 'scout', 'explorer', 'shotlab', 'young', 'projections', 'rookies', 'form', 'lineup', 'shortlist', 'compare', 'how', 'judge'];
 /** The page in the address; Home and the Analysis pages drop a chosen season (see CURRENT_ONLY). */
 function routeHere(): Route {
   const route = parseHash();
@@ -250,6 +251,7 @@ function App() {
       case 'explorer': return <Explorer />;
       case 'shotlab': return <ShotLab />;
       case 'young': return <YoungTalent />;
+      case 'projections': return <Projections />;
       case 'rookies': return <Rookies />;
       case 'form': return <Form />;
       case 'lineup': return <Lineup />;

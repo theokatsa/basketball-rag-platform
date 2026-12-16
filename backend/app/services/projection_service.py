@@ -2,7 +2,7 @@
 
 Two views:
   next   the latest season projected into the next one, by the method refitted on every pair of seasons held
-  check  the season before projected into the latest one by the test model (trained on the oldest pair only),
+  check  the season before projected into the latest one by the test model (trained on every pair before it),
          kept beside what really happened, so the site can show how close the projections came
 """
 
@@ -35,3 +35,24 @@ def projections(view: str = "next") -> dict:
                 "actual": held.get("actual"),
             }
     return {"view": view, "season": None, "next": None, "trained_on": [], "test": None, "test_result": {}, "players": {}, "actual": None}
+
+
+COMPARABLES_FILE = MODEL_FILE.with_name("comparables.json")
+
+
+@lru_cache(maxsize=1)
+def _comparables() -> dict:
+    if not COMPARABLES_FILE.exists():
+        return {}
+    return json.loads(COMPARABLES_FILE.read_text(encoding="utf-8"))
+
+
+def comparables(player_id: int) -> dict | None:
+    """A player's historical comparables (training/train_comparables.py): the players most like him at his age since
+    2000-01, what they did in the next three seasons, and the share who had a star season, with the method's test."""
+    data = _comparables()
+    row = data.get("players", {}).get(str(player_id))
+    if row is None:
+        return None
+    meta = {k: data[k] for k in ("season", "pool", "k", "half_life", "star", "young") if k in data}
+    return {**meta, **row, "test": data.get("test", {})}

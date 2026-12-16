@@ -48,6 +48,17 @@ def read_projections(view: Literal["next", "check"] = "next"):
     return projections(view)
 
 
+@router.get("/players/{player_id}/comparables")
+def read_comparables(player_id: int):
+    """The players most like him at his age since 2000-01 and what they did next; see training/train_comparables.py."""
+    from app.services.projection_service import comparables
+
+    found = comparables(player_id)
+    if found is None:
+        raise HTTPException(404, "No historical comparables for this player (30+ games this season are needed)")
+    return found
+
+
 @router.get("/players/totals", response_model=list[PlayerTotalsResponse])
 def read_player_totals(db: Session = Depends(get_db)):
     return get_player_totals(db)
@@ -124,11 +135,13 @@ def read_similar_players(
     kind: Literal["overall", "style", "production"] = "overall",
     variant: Literal["any", "younger", "better"] = "any",
     span: Literal["seasons", "season"] = "seasons",
+    position: Literal["same", "any"] = "same",
     db: Session = Depends(get_db),
 ):
+    """position "same" (the default): only players who share a listed position with him."""
     player = get_player_by_id(db, player_id)
     if not player:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Player not found"
         )
-    return get_similar_players(db, player_id, season, limit, kind, variant, span)
+    return get_similar_players(db, player_id, season, limit, kind, variant, span, position == "same")

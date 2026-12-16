@@ -168,9 +168,13 @@ def _planned(db, question: str, plan: Plan, season: str, limit: int) -> list[dic
         from app.services.similarity_service import neighbours
 
         found = neighbours(db, ids[0], "overall", (limit - 1) * 4, plan.min_age, plan.max_age, team_id=plan.teams[0]["nba_team_id"] if plan.teams else None)
+        positions = {r["player_id"]: r["position"] or "" for r in load_season(db, season).rows}
         if plan.roles:
-            positions = {r["player_id"]: r["position"] or "" for r in load_season(db, season).rows}
             found = [r for r in found if any(role in positions.get(r["player_id"], "") for role in plan.roles)]
+        else:  # no position asked for: players who share one with him, as on the player page
+            from app.services.style_model import shares_position
+
+            found = [r for r in found if shares_position(positions.get(ids[0]), positions.get(r["player_id"]))]
         return documents_for(db, ids[:1], ["player_season"], season) + [{**r, "score": r["similarity"]} for r in found[: limit - 1]]
     if plan.intent == "ranking":
         return _ranking(db, plan, season, limit)

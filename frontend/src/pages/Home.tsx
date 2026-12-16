@@ -7,7 +7,7 @@ import { ChevronIcon } from '../components/Icons';
 import { MostViewed } from '../components/MostViewed';
 import { Suggested } from '../components/Suggested';
 import { formatStat, qualifies, statByKey, minGames } from '../stats';
-import type { BestGame, FormRow, FormStat, PlayerDirectoryRow } from '../types';
+import type { BestGame, FormRow, FormStat, PlayerDirectoryRow, Projections } from '../types';
 import { useApi } from '../useApi';
 import { teamVars } from '../teamColors';
 import { formatDate } from '../utils';
@@ -172,6 +172,81 @@ function HotAndCold() {
   );
 }
 
+const SAMPLE_QUESTIONS = [
+  'Who should replace Devin Booker next season?',
+  'Was Shai Gilgeous-Alexander better this season or last season?',
+  "How has Jayson Tatum's scoring changed over the years?",
+];
+
+function SparkIcon() {
+  return <svg className="spark-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.1 6.4 6.4 2.1-6.4 2.1L12 19.5l-2.1-6.4L3.5 11l6.4-2.1z" /><path d="M19 15.5l.9 2.6 2.6.9-2.6.9L19 22.5l-.9-2.6-2.6-.9 2.6-.9z" /></svg>;
+}
+
+type EvaluationSummary = {
+  facts: { correct: number; total: number } | null;
+  outside: { label: string; file: string; answerable: number; correct: number; should_decline: number; declined: number }[];
+  similarity: { method: string; next_season_first?: number }[];
+};
+
+/** A measured result as two bars: the model against the plain way it is compared with. */
+function Versus({ model, base, modelLabel, baseLabel, format, lowerIsBetter = false }: { model: number; base: number; modelLabel: string; baseLabel: string; format: (v: number) => string; lowerIsBetter?: boolean }) {
+  const top = Math.max(model, base) || 1;
+  return (
+    <span className={`versus ${lowerIsBetter ? 'lower' : ''}`}>
+      <span className="vs-row model"><small>{modelLabel}</small><i><u style={{ width: `${(model / top) * 100}%` }} /></i><b>{format(model)}</b></span>
+      <span className="vs-row base"><small>{baseLabel}</small><i><u style={{ width: `${(base / top) * 100}%` }} /></i><b>{format(base)}</b></span>
+    </span>
+  );
+}
+
+/** The parts of the site that learned from data, each with the test it passed and a way in: the thesis on one screen. */
+function MachineLearning({ openScout }: { openScout: (question?: string, tab?: 'ask' | 'similar') => void }) {
+  const { go } = useApp();
+  const evaluation = useApi<EvaluationSummary>('/evaluation/summary').data;
+  const proj = useApi<Projections>('/players/projections?view=next').data;
+  const rules = evaluation?.outside.find((o) => o.file === 'external_rules'), llm = evaluation?.outside.find((o) => o.file === 'external_llm');
+  const learned = evaluation?.similarity.find((s) => s.method.includes('(used)')), plain = evaluation?.similarity.find((s) => s.method === 'Twelve averages');
+  const points = proj?.test_result.points;
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  return (
+    <Band tone="violet" title="The machine learning inside" note="Four parts of this site learned from data, and each was tested on data it never saw"
+      action={<button type="button" className="more-link" onClick={() => go('how')}>How it was tested<ChevronIcon /></button>}>
+      <div className="ml-grid">
+        <article className="ml-card scout">
+          <span className="ml-kicker">Language model + retrieval</span>
+          <h3>Scout chat</h3>
+          <p>Ask in plain language. A language model reads the question into a database query; the database calculates every number, and each number in the answer is checked against its sources.</p>
+          {rules && llm && <Versus model={llm.correct / llm.answerable} base={rules.correct / rules.answerable} modelLabel="Model reader" baseLabel="Word rules" format={pct} />}
+          {rules && llm && <small className="ml-proof">Questions written by others, answered right ({llm.answerable} questions)</small>}
+          <button type="button" className="submit-button" onClick={() => openScout()}><SparkIcon />Ask the Scout</button>
+        </article>
+        <article className="ml-card similar">
+          <span className="ml-kicker">Learned similarity</span>
+          <h3>Find similar players</h3>
+          <p>A model trained on three seasons places players by how they play: shot zones, creation, defence and role. It explains where two players match and where they part.</p>
+          {learned?.next_season_first != null && plain?.next_season_first != null && <Versus model={learned.next_season_first} base={plain.next_season_first} modelLabel="Learned" baseLabel="12 averages" format={pct} />}
+          {learned && <small className="ml-proof">Finds a player's own next season first, among every player</small>}
+          <button type="button" className="ghost-button" onClick={() => openScout(undefined, 'similar')}>Find similar players</button>
+        </article>
+        <article className="ml-card projections">
+          <span className="ml-kicker">Regression on season-to-season change</span>
+          <h3>Next-season projections</h3>
+          <p>{proj?.next ? `Every regular player's ${proj.next} season, ` : 'Every regular player\'s next season, '}projected from age and this season's numbers, with a likely range for each number.</p>
+          {points && <Versus model={points.mae.model} base={points.mae.same} modelLabel="Model" baseLabel="No change" format={(v) => v.toFixed(2)} lowerIsBetter />}
+          {points && <small className="ml-proof">Average miss in points per game on a season it never saw (lower is better)</small>}
+          <button type="button" className="ghost-button" onClick={() => go('projections')}>See next season</button>
+        </article>
+        <article className="ml-card judge">
+          <span className="ml-kicker">Human evaluation</span>
+          <h3>Blind test by people</h3>
+          <p>Two lists of similar players, from two methods, in random order. People pick the better list without knowing which model made it, so the similarity model is judged by scouts, not only by numbers.</p>
+          <button type="button" className="ghost-button" onClick={() => go('judge')}>Take the blind test</button>
+        </article>
+      </div>
+    </Band>
+  );
+}
+
 const SLIDE_SECONDS = 7;
 
 /** League leaders as a carousel: one category per slide, arrows, dots, swipe and the arrow keys.
@@ -268,6 +343,12 @@ export function Home() {
   // Counted for the chosen season and kind of games.
   const summary = useApi<Summary>('/season-summary').data;
   const proof = summary ? ([[summary.shots, 'shots mapped'], [summary.matchups, 'defender matchups'], [summary.games, 'games'], [summary.players, 'players']] as [number, string][]).filter(([n]) => n > 0) : [];
+  /** The Scout, on the chosen tab; with a question, it is asked at once in a new conversation (Chat's "ask-pending"). */
+  const openScout = (question?: string, tab: 'ask' | 'similar' = 'ask') => {
+    rememberFor('scout', 'scout-tab', tab);
+    if (question) rememberFor('scout', 'ask-pending', question);
+    go('scout');
+  };
   if (error) return <LoadError message={error} />;
   return (
     <>
@@ -277,13 +358,18 @@ export function Home() {
           <h1>Every shot.<br />Every matchup.<br /><em>Every answer.</em></h1>
           <p>Scout any player in plain language. Each answer comes with the shots, box scores and defender matchups behind it, so you can check it yourself.</p>
           <div className="hero-actions">
-            <button type="button" className="submit-button" onClick={() => go('scout')}>Ask the scout</button>
-            <button type="button" className="ghost-button" onClick={() => go('players')}>Browse players</button>
+            <button type="button" className="submit-button scout-cta" onClick={() => openScout()}><SparkIcon />Open the AI Scout</button>
+            <button type="button" className="ghost-button" onClick={() => go('projections')}>Next-season projections</button>
+          </div>
+          <div className="try-asking" aria-label="Ask the Scout one of these">
+            <small>Try asking</small>
+            {SAMPLE_QUESTIONS.map((q) => <button type="button" key={q} className="try-chip" onClick={() => openScout(q)}>{q}</button>)}
           </div>
           <dl className="hero-proof">{proof.map(([n, label]) => <div key={label}><dt><CountUp value={n.toLocaleString('en-US')} /></dt><dd>{label}</dd></div>)}</dl>
         </div>
         {!loading && <LeaderCarousel onFull={showBoard} />}
       </section>
+      <MachineLearning openScout={openScout} />
       {user && !loading && <Reveal><Suggested withShortlist /></Reveal>}
       {!loading && <MostSearched />}
       {!loading && season.regular && <HotAndCold />}

@@ -36,7 +36,7 @@ from pathlib import Path
 import httpx
 from pydantic import ValidationError
 
-from app.core.config import LLM_TIMEOUT_SECONDS, OPENROUTER_API_KEY, OPENROUTER_BASE_URL, OPENROUTER_MODEL
+from app.core.config import LLM_EXTRA, LLM_HEADERS, LLM_TIMEOUT_SECONDS, ON_OPENROUTER, OPENROUTER_API_KEY, OPENROUTER_BASE_URL, OPENROUTER_MODEL
 from app.core.scope import chat_seasons, scope
 from app.services.metrics import PLAYER_METRICS, TEAM_METRICS
 from app.services.stat_query import SEASON_FIELDS, StatQuery, json_schema
@@ -283,17 +283,23 @@ class Reading:
 
 
 _memory: dict[str, Reading] = {}
-NO_CREDIT_PAUSE = 600  # seconds: after "no credit" (HTTP 402) the model is not asked again for a while
+NO_CREDIT_PAUSE = 600  # seconds: after "no credit" (HTTP 402) or "limit reached" (429) the model is not asked for a while
 _paused_until = 0.0
 
 
 def available() -> bool:
-    """False for a while after the provider said there is no credit: every question would fail the same way, slowly,
-    and each answer would carry a warning that the model "could not use this question" when it was never able to."""
+    """False for a while after the provider said there is no credit, or that the limit is reached (Gemini's free tier
+    allows 20 requests a day per model): every question would fail the same way, slowly, and each answer would carry a
+    warning that the model "could not use this question" when it was never able to."""
     return bool(OPENROUTER_API_KEY) and time.time() >= _paused_until
 
 
-def _pause() -> None:
+def refused(error: object) -> bool:
+    """Whether a failed request means no credit (402) or the limit reached (429), so asking again soon is pointless."""
+    return any(code in str(error) for code in ("HTTP 402", "HTTP 429", "(402)", "(429)"))
+
+
+def pause() -> None:
     global _paused_until
     _paused_until = time.time() + NO_CREDIT_PAUSE
 
@@ -342,11 +348,12 @@ def _messages(question: str, previous: str | None, retry: str | None, history: l
 def _call(messages: list[dict]) -> tuple[str, dict]:
     response = httpx.post(
         f"{OPENROUTER_BASE_URL}/chat/completions",
-        headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}", "HTTP-Referer": "http://localhost:5173", "X-Title": "NBAmeetsdata"},
+        headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}", **LLM_HEADERS},
         json={
             "model": READER_MODEL, "messages": messages, "temperature": 0, "max_tokens": 900,
             "response_format": {"type": "json_schema", "json_schema": {"name": "stat_query", "strict": True, "schema": json_schema(chat_seasons()[0] if _multi() else None)}},
-            "provider": {"require_parameters": True},
+            **({"provider": {"require_parameters": True}} if ON_OPENROUTER else {}),  # OpenRouter: only hosts that keep the schema
+            **LLM_EXTRA,
         },
         timeout=LLM_TIMEOUT_SECONDS,
     )
@@ -376,8 +383,8 @@ def read(question: str, previous: str | None = None, history: list[str] | None =
             content, usage = _call(_messages(question, previous, retry, history, before))
         except Exception as error:  # noqa: BLE001 - network, credit, timeout: the rule reader answers
             reading.error = f"{type(error).__name__}: {str(error)[:160]}"
-            if "HTTP 402" in str(error):
-                _pause()
+            if refused(error):
+                pause()
             break
         reading.raw.append(content)
         reading.prompt_tokens += int(usage.get("prompt_tokens") or 0)

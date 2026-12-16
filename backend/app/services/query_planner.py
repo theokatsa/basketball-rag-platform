@@ -280,6 +280,9 @@ def make_plan(question: str, season: str, people: list[dict], teams: list[dict])
         checked = re.sub(r"\b(?:before|after|since|post|pre|until|following|prior to)[- ](?:the )?all[- ]star(?: game| weekend| break)?\b|\ball[- ]star (?:break|weekend)\b"
                          r"|\b(?:against|vs\.?|versus|facing|over|beating)\s+(?:the\s+)?(?:playoff teams|teams that made the playoffs|postseason teams)\b"
                          r"|\bplayoff (?:spots?|race|picture|seeding|berths?|contenders?|positions?|hopes|chances)\b", " ", question, flags=re.I)
+        if re.search(r"\breplac\w*|\bsuccessor|\btake over\b|\bfill .{0,25}shoes|\bsign\w*\b", checked, re.I):
+            # "who should replace Booker next season?": a choice made from the numbers held, not a forecast asked of them
+            checked = re.sub(r"\b(?:for |in |by |from )?next (?:year|season)\b", " ", checked, flags=re.I)
     if (topic := has(OTHER_TOPICS, checked)) and not (not scope().regular and re.fullmatch(r"playoffs?|finals|championships?", topic.group(), re.I)):
         # Inside the playoffs (the scope a reader chose), "playoffs" and "finals" describe the games held.
         plan.intent, plan.reason = "out_of_scope", f"The database holds {season} regular season statistics and nothing about \"{topic.group()}\"."

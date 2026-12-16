@@ -93,4 +93,9 @@ CHATS = [
             ("How has Devin Booker's scoring changed over the years at home?", ["25.1 in 2023-24", "24.3 in 2024-25", "25.8 in 2025-26", "+0.7"]),
             ("And in the playoffs?", ["at home in the playoffs", "36.0 in 2023-24", "20.0 in 2025-26", "no games in 2024-25"])],
      "sql (player_box_scores by season, home games; postseason_player_box_scores joined to home team rows: 2 games 36.0 in 2023-24, 2 games 20.0 in 2025-26)"),
+    # The user's chat of 2026-12-16: "next season" was declined, and "why is Murray ..." was read as replacing Murray.
+    ("c10", [("Who is the ideal player to replace Devin Booker next season?", ["take over Devin Booker's role on the Phoenix Suns", "Jamal Murray", "Projected points per game in 2026-27"]),
+             ("why is Murray the ideal replacement?", ["Jamal Murray ranks 1st of", "Devin Booker's role", "Where they are alike"]),
+             ("why not Jaylen Brown?", ["Jaylen Brown ranks", "Ranked first is Jamal Murray"])],
+     "recommend_service.replacement / replacement_case (the same ranking: plays like him 45%, level 35%), projection_service next view"),
 ]

@@ -59,6 +59,8 @@ CLUTCH_RESULTS = RESULTS.with_name("similarity_clutch.json")
 CLUTCH_DIR = Path(__file__).resolve().parents[2] / "data" / "clutch"
 CLUTCH = list(range(len(NAMES), len(NAMES) + len(CLUTCH_NAMES)))  # their columns, after the usual ones
 DECAYS = [0.0, 0.25, 0.5, 0.75, 1.0]
+HISTORY_DIR = Path(__file__).resolve().parents[2] / "data" / "history" / "games"
+NOW = int(ORDER[-1][:4])
 MINUTE_PRIORS = [0, 500, 1000]  # weight of a season also grows with its minutes: m / (m + prior)
 
 
@@ -125,34 +127,90 @@ def rows_of(view: dict, ids) -> np.ndarray:
     return np.array([position[p] for p in ids], dtype=int)
 
 
+def zones(shots: pd.DataFrame) -> np.ndarray:
+    """shot_service.ZONE_SQL, for shots held in files."""
+    x, y = shots.loc_x.to_numpy(), shots.loc_y.to_numpy()
+    three, r2, left, mid = shots.shot_type.str.startswith("3").to_numpy(), x * x + y * y, x < 0, np.abs(x) <= 80
+    side = lambda a, b: np.where(left, a, b)  # noqa: E731
+    return np.select(
+        [y > 418, three & (y <= 89) & (np.abs(x) >= 200), three & (r2 >= 78400), three & mid, three & (y < np.abs(x)), three,
+         r2 <= 1600, mid & (y <= 70), mid & (y <= 137), mid & (r2 <= 36100), mid, y < 80],
+        ["backcourt", side("corner-L", "corner-R"), "deep", "top", side("wing-L", "wing-R"), side("slot-L", "slot-R"),
+         "rim", "lane-low", "lane-high", "ft", "key", side("base-L", "base-R")],
+        default=side("midw-L", "midw-R")).astype(object)
+
+
+def history_view(season: str, ids: dict) -> dict:
+    """An older season from data/history/games (scripts/fetch_history_games.py), for training only: its own
+    league's mean and spread, whole seasons and odd/even halves. Shot labels the NBA did not use yet that
+    season (no "pull-ups" in 2003-04) have no spread; they are left at the league average."""
+    box = pd.read_parquet(HISTORY_DIR / f"{season}_box.parquet")
+    box = box[box.player_id.isin(ids)].assign(player_id=lambda d: d.player_id.map(ids), game_id=lambda d: d.game_id.astype(str))
+    box[data.SUMS] = box[data.SUMS].astype(float)
+    raw = pd.read_parquet(HISTORY_DIR / f"{season}_shots.parquet")
+    raw = raw[raw.player_id.isin(ids)].assign(player_id=lambda d: d.player_id.map(ids), game_id=lambda d: d.game_id.astype(str), zone=zones)
+    shots = raw.groupby(["player_id", "game_id", "zone", "action"], as_index=False).agg(tries=("feet", "size"), feet=("feet", "sum"))
+    full = sums(box)
+    pool = full.index[qualified(full) & (full.gp >= 30)]
+    x = features(full, shots).loc[pool]
+    mean, spread = x.mean().to_numpy(), x.std().to_numpy().copy()
+    spread[~(spread > 1e-9)] = 1
+
+    def z(frame):
+        return np.nan_to_num(np.clip((frame.loc[pool].to_numpy() - mean) / spread, -4, 4))
+
+    (sa, ha), (sb, hb) = halves(box, shots, "odd/even")
+    out = {"season": season, "pool": np.array(pool), "minutes": full.loc[pool, "minutes"].to_numpy(), "full": z(x),
+           "odd/even": (z(features(sa, ha)), z(features(sb, hb)))}
+    print(f"{season}: {len(pool)} players (training only)", flush=True)
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--clutch", action="store_true", help="measure the clutch features; leaves the model alone")
     clutch = parser.parse_args().clutch
     with SessionLocal() as db:
         views = [season_views(db, s, clutch) for s in ORDER]
+        ids = dict(db.execute(text("select nba_player_id, id from players")).all())
+    older = [] if clutch else sorted(p.name.removesuffix("_shots.parquet") for p in HISTORY_DIR.glob("*_shots.parquet"))
+    history = [history_view(s, ids) for s in older if s < ORDER[0]]
     players = np.unique(np.concatenate([v["pool"] for v in views]))
     fold_of = dict(zip(players, np.random.default_rng(SEED).permutation(len(players)) % FOLDS))
-    for v in views:
-        v["fold"] = np.array([fold_of[p] for p in v["pool"]])
+    for v in views + history:  # an older season of a test player is never trained on either (-1: never tested)
+        v["fold"] = np.array([fold_of.get(p, -1) for p in v["pool"]])
+        v["start"] = int(v["season"][:4])
     nexts = pairs_next(views)
+    # Consecutive older seasons, and the last of them with the first held season.
+    chain = history + views[:1]
+    history_nexts = [n for n in pairs_next(chain) if int(n[1]["season"][:4]) - int(n[0]["season"][:4]) == 1]
+    if history:
+        print(f"older seasons for training: {history[0]['season']} .. {history[-1]['season']}, {sum(len(v['pool']) for v in history)} player-seasons, "
+              f"{sum(len(ia) for *_, ia, _ in history_nexts)} next-season pairs")
     print(f"{len(players)} players, {sum(len(v['pool']) for v in views)} player-seasons, "
           f"{sum(len(ia) for *_, ia, _ in nexts)} pairs of consecutive seasons")
 
-    def training_rows(f: int, seasons: list[str], with_next: bool, columns):
-        """Matched views of the players outside fold f: odd/even halves, and optionally consecutive seasons."""
-        a, b = [], []
-        for v in views:
-            if v["season"] in seasons:
-                keep = v["fold"] != f
-                a.append(v["odd/even"][0][keep][:, columns])
-                b.append(v["odd/even"][1][keep][:, columns])
+    def training_rows(f: int, seasons: list[str], with_next: bool, columns, since: str | None = None, half: float | None = None):
+        """Matched views of the players outside fold f: odd/even halves, and optionally consecutive seasons.
+        since: also the older seasons from this one on; half: a season this many years older counts half.
+        Returns the two sides and each row's weight."""
+        a, b, w = [], [], []
+        older = [v for v in history if since and v["season"] >= since]
+        pairs = nexts + ([n for n in history_nexts if n[0]["season"] >= since] if since else [])
+
+        def add(rows_a, rows_b, start):
+            a.append(rows_a[:, columns])
+            b.append(rows_b[:, columns])
+            w.append(np.full(len(rows_a), 0.5 ** ((NOW - start) / half) if half else 1.0))
+
+        for v in [v for v in views if v["season"] in seasons] + older:
+            keep = v["fold"] != f
+            add(v["odd/even"][0][keep], v["odd/even"][1][keep], v["start"])
         if with_next:
-            for va, vb, ia, ib in nexts:
+            for va, vb, ia, ib in pairs:
                 keep = va["fold"][ia] != f
-                a.append(va["full"][ia[keep]][:, columns])
-                b.append(vb["full"][ib[keep]][:, columns])
-        return np.vstack(a), np.vstack(b)
+                add(va["full"][ia[keep]], vb["full"][ib[keep]], vb["start"])
+        return np.vstack(a), np.vstack(b), np.concatenate(w)
 
     every = list(range(len(NAMES)))
     methods = {"12 statistics, Euclidean (part 9, before)": None, "42 features, Euclidean": "raw"}
@@ -170,6 +228,15 @@ def main():
     if not clutch:
         methods["learned on all seasons, style only, 24 dimensions"] = (ORDER, False, STYLE, 24)
         methods["learned on all seasons and next-season pairs, style only, 24 dimensions"] = (ORDER, True, STYLE, 24)
+    if history:  # older seasons added to the training side (the tests stay on the held seasons)
+        first = history[0]["season"]
+        for since in sorted({first, "2010-11", "2013-14"} & {v["season"] for v in history}):
+            for half in (None, 6, 3):
+                for size in (24, 32):
+                    weight = "all alike" if half is None else f"half-life {half}"
+                    methods[f"+ older seasons from {since} ({weight}), next-season pairs, {size} dimensions"] = (ORDER, True, every, size, since, half)
+                    if size == 24:
+                        methods[f"+ older seasons from {since} ({weight}), next-season pairs, style only, 24 dimensions"] = (ORDER, True, STYLE, 24, since, half)
 
     results, fitted = {}, {}
     for label, how in methods.items():
@@ -179,8 +246,9 @@ def main():
             if how is None or how == "raw":
                 project, columns = (lambda x: x[:, every]), every
             else:
-                seasons, with_next, columns, size = how
-                w = learn(*training_rows(f, seasons, with_next, columns), size)
+                seasons, with_next, columns, size, *more = how
+                ta, tb, tw = training_rows(f, seasons, with_next, columns, *more)
+                w = learn(ta, tb, size, weights=tw)
                 fitted[(label, f)] = w
                 project = (lambda w: lambda x: x @ w)(w)
             for v in views:
@@ -220,8 +288,8 @@ def main():
     # The method the site uses: chosen by the next-season test, the one closest to what multi-season similarity needs.
     learned = [k for k, how in methods.items() if isinstance(how, tuple) and how[2] is every]
     chosen = max(learned, key=lambda k: (results[k]["next season"]["mrr"], results[k]["first/second"]["mrr"]))
-    _, with_next, _, size = methods[chosen]
-    style_label = next(k for k, how in methods.items() if isinstance(how, tuple) and how[2] is STYLE and how[1] == with_next)
+    _, with_next, _, size, *more = methods[chosen]
+    style_label = next(k for k, how in methods.items() if isinstance(how, tuple) and how[2] is STYLE and how[1] == with_next and list(how[4:]) == more)
     print(f"\nchosen: {chosen}; style: {style_label}")
 
     # How much should an earlier season count? 2024-25 with 2023-24 at weight d, against the 2025-26 seasons.
@@ -258,14 +326,14 @@ def main():
         print(f"chosen weight d = {best_d}, minutes prior {best_prior}")
 
     # The final model: every player, every season.
-    all_a, all_b = training_rows(-1, ORDER, with_next, every)
-    sa, sb = training_rows(-1, ORDER, with_next, STYLE)
+    all_a, all_b, all_w = training_rows(-1, ORDER, with_next, every, *more)
+    sa, sb, sw = training_rows(-1, ORDER, with_next, STYLE, *more)
     model = {
         "mean": np.mean([v["mean"] for v in views], axis=0), "spread": np.mean([v["spread"] for v in views], axis=0),
         "season_names": np.array(ORDER), "season_means": np.vstack([v["mean"] for v in views]), "season_spreads": np.vstack([v["spread"] for v in views]),
-        "overall": learn(all_a, all_b, size), "style": learn(sa, sb, int(methods[style_label][3])),
+        "overall": learn(all_a, all_b, size, weights=all_w), "style": learn(sa, sb, int(methods[style_label][3]), weights=sw),
         "decay": np.array(triple["decay"] if triple else 0.5), "minutes_prior": np.array(triple["minutes_prior"] if triple else 500),
-        "trained_on": np.array(f"{chosen}; seasons {', '.join(ORDER)}"),
+        "trained_on": np.array(f"{chosen}; tested on {', '.join(ORDER)}"),
     }
     full_z = np.vstack([v["full"] for v in views])
     names = np.concatenate([[f"{n} {v['season']}" for n in v["names"]] for v in views])

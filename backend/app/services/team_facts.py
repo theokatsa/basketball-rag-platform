@@ -581,13 +581,95 @@ def replacement_answer(db, q: Query, leaving: dict, partners: list[dict]) -> Fac
         f"{who}'s own overall score is {left['score']}" + (f"; on the fit measure he would rank {result['fit_rank']} of {result['pool']} next to {next_to}" if left["fit"] is not None else "") + ". " + \
         f"Weighed: plays like him {REPLACE_WEIGHTS['like']:.0%}, his level {REPLACE_WEIGHTS['level']:.0%}" + (f", fit next to {next_to} {REPLACE_WEIGHTS['fit']:.0%}" if next_to else "") + \
         " (plays like him: the learned similarity, 1 is identical and a typical pair of players is 0.10). Contracts, salaries, injuries and who is really available are not in the database."
-    columns = ["#", "Player", "Team", f"Plays like {who.split()[-1]}", "Overall score", *([f"Fit next to {partners[0]['full_name'].split()[-1]} (rank)"] if partners else [])]
-    table = {"columns": columns, "rows": [[k, folk.at[c["player_id"], "full_name"], club(c["player_id"]), f"{c['like']:.2f}", c["score"], *([f"{c['fit_rank']} of {result['pool']}"] if partners else [])]
+    # "next season": each candidate's projected points next season (projection_service, the Young Talent model), with the
+    # projection's 80% range; the ranking itself stays on the seasons played.
+    ahead = None
+    if has(r"next (?:season|year)", q.low):
+        from app.services.projection_service import projections
+        ahead = projections("next")
+        if not ahead["players"]:
+            ahead = None
+    projected = lambda pid: (lambda p: f"{p['points'][1]:.1f} ({p['points'][0]:.1f}-{p['points'][2]:.1f})" if p else "-")(ahead["players"].get(str(pid)))  # noqa: E731
+    columns = ["#", "Player", "Team", f"Plays like {who.split()[-1]}", "Overall score", *([f"Fit next to {partners[0]['full_name'].split()[-1]} (rank)"] if partners else []),
+               *([f"Points {ahead['next']} (projected)"] if ahead else [])]
+    table = {"columns": columns, "rows": [[k, folk.at[c["player_id"], "full_name"], club(c["player_id"]), f"{c['like']:.2f}", c["score"], *([f"{c['fit_rank']} of {result['pool']}"] if partners else []),
+                                           *([projected(c["player_id"])] if ahead else [])]
                                           for k, c in enumerate(result["candidates"], 1)]}
+    if ahead:
+        shown = [(folk.at[c["player_id"], "full_name"], ahead["players"].get(str(c["player_id"]))) for c in result["candidates"][:3]]
+        detail += (f" Projected points per game in {ahead['next']} (80% range): " +
+                   "; ".join(f"{name} {p['points'][1]:.1f} ({p['points'][0]:.1f}-{p['points'][2]:.1f})" for name, p in shown if p) +
+                   ". The projection follows age and this season's numbers; the ranking is on the seasons played.")
     plan = describe_plan(q, f"Replacing {who}" + (f" next to {next_to}" if next_to else ""))
     plan += [f"Leaving: {who}", *( [f"Next to: {next_to}"] if next_to else []), f"Candidates: {result['pool']} players not on the {team_name} (30+ games, 20+ minutes a game)"]
     return Fact(f"Replacing {who}" + (f" next to {next_to}" if next_to else ""), answer, detail, f"team:{result['team_id']}",
                 [c["player_id"] for c in result["candidates"]], [result["team_id"]], table, plan)
+
+
+def _ordinal(n: int) -> str:
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def _measure(item: dict, a: str, b: str) -> tuple[str, str, str]:
+    """A measure of explain() in words, with both players' values: ("share of shots from wing two", "10.7%", "9.4%")."""
+    label = item["label"]
+    label = f"share of shots from {label.removeprefix('Shots: ').lower()}" if label.startswith("Shots: ") else label[0].lower() + label[1:]
+    show = (lambda v: f"{v:.1f}%") if item["percent"] else (lambda v: f"{v:.1f}")
+    return label, show(item["own"]), show(item["other"])
+
+
+def replacement_why(db, q: Query, leaving: dict, partners: list[dict], candidate: dict) -> Fact | None:
+    """Why a player stands where he does among those who could take over another's role: "why is Jamal Murray the
+    ideal replacement for Devin Booker?" (recommend_service.replacement_case), the follow-up to replacement_answer."""
+    from app.services.recommend_service import REPLACE_GAMES, REPLACE_MINUTES, replacement_case
+    from app.services.query_planner import find_teams
+    named = q.teams or q.roster or find_teams(q.text, data.team_list(db).to_dict("records"))[0]
+    team = named[0] if named else None
+    case = replacement_case(db, team["nba_team_id"] if team else None, leaving["player_id"], ids_of(partners), candidate["player_id"])
+    if case is None:
+        return None
+    folk, teams = data.people(db), data.team_list(db)
+    team_name = teams.at[case["team_id"], "full_name"] if case["team_id"] in teams.index else "his team"
+    who, pick = leaving["full_name"], candidate["full_name"]
+    short_who, short_pick = who.split()[-1], pick.split()[-1]
+    next_to = " and ".join(p["full_name"] for p in partners)
+    role = f"{who}'s role" + (f" next to {next_to}" if next_to else "") + f" on the {team_name}"
+    plan = describe_plan(q, f"Why {pick} as {who}'s replacement") + [f"Leaving: {who}", f"Candidate: {pick}",
+                                                                     f"Candidates: {case['pool']} players not on the {team_name} ({REPLACE_GAMES}+ games, {REPLACE_MINUTES}+ minutes a game)"]
+    if not case["in_pool"]:
+        return Fact(f"{pick} as {who}'s replacement", f"{pick} is not among the candidates to take over {role}: {case['reason']}.", "",
+                    f"player:{candidate['player_id']}", [candidate["player_id"], leaving["player_id"]], [case["team_id"]], plan=plan)
+    c, left = case["candidate"], case["leaving"]
+    reasons = []
+    if c["like_rank"] <= 3:
+        reasons.append(f"{'no other candidate plays' if c['like_rank'] == 1 else 'few candidates play'} as much like {short_who}: {c['like']:.2f} on the learned similarity "
+                       f"({_ordinal(c['like_rank'])} of {case['pool']}; a typical candidate is {case['typical_like']:.2f}, 1 is identical)")
+    else:
+        reasons.append(f"he plays like {short_who} {c['like']:.2f} on the learned similarity ({_ordinal(c['like_rank'])} of {case['pool']}; a typical candidate is {case['typical_like']:.2f})")
+    if c["score"] >= left["score"]:
+        reasons.append(f"his overall score of {c['score']} is at least {short_who}'s {left['score']}, so his level counts in full (being better than {short_who} earns no extra credit)")
+    else:
+        reasons.append(f"his overall score of {c['score']} is below {short_who}'s {left['score']}, which costs him")
+    if c["fit_rank"] is not None:
+        reasons.append(f"next to {next_to} his fit ranks {_ordinal(c['fit_rank'])} of {case['pool']}")
+    answer = f"{pick} ranks {_ordinal(c['rank'])} of {case['pool']} candidates to take over {role}: " + "; ".join(reasons) + "."
+    if case["top"]:
+        top = folk.at[case["top"]["player_id"], "full_name"]
+        answer += f" Ranked first is {top} (plays like {short_who} {case['top']['like']:.2f}, overall score {case['top']['score']})."
+    alike = [_measure(t, who, pick) for t in case["alike"] if t["high"]][:4]
+    apart = [_measure(t, who, pick) for t in case["apart"]][:3]
+    detail = ""
+    if alike:
+        detail += f"Where they are alike: " + "; ".join(f"{label} ({short_who} {a}, {short_pick} {b})" for label, a, b in alike) + ". "
+    if apart:
+        detail += f"Where they differ most: " + "; ".join(f"{label} ({short_who} {a}, {short_pick} {b})" for label, a, b in apart) + ". "
+    w = case["weights"]
+    detail += (f"The ranking weighs plays like him {w['like']:.0%} and his level {w['level']:.0%}" + (f", fit next to {next_to} {w['fit']:.0%}" if "fit" in w else "") +
+               ". Contracts, salaries, injuries and who is really available are not in the database.")
+    table = {"columns": ["Measure", short_who, short_pick, "Alike or apart"],
+             "rows": [[label.capitalize(), a, b, "alike"] for label, a, b in alike] + [[label.capitalize(), a, b, "apart"] for label, a, b in apart]}
+    return Fact(f"{pick} as {who}'s replacement", answer, detail, f"player:{candidate['player_id']}", [candidate["player_id"], leaving["player_id"]],
+                [case["team_id"]], table, plan)
 
 
 def teammate_fit(db, q: Query) -> Fact | None:

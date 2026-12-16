@@ -109,17 +109,30 @@ def qualified(box: pd.DataFrame) -> pd.Series:
     return (box.gp >= MIN_GAMES) & (box.minutes / box.gp >= MIN_MINUTES) & (box.fga >= MIN_SHOTS)
 
 
-def learn(a: np.ndarray, b: np.ndarray, size: int, shrink: float = 0.35) -> np.ndarray:
+def positions(listed: str | None) -> set[str]:
+    """"Guard-Forward" -> {"guard", "forward"}."""
+    return {p.strip().lower() for p in (listed or "").split("-") if p.strip()}
+
+
+def shares_position(a: str | None, b: str | None) -> bool:
+    """Two players share at least one listed position (a guard and a guard-forward do; a guard and a forward do
+    not). A player with no position listed is not ruled out."""
+    pa, pb = positions(a), positions(b)
+    return not pa or not pb or bool(pa & pb)
+
+
+def learn(a: np.ndarray, b: np.ndarray, size: int, shrink: float = 0.35, weights: np.ndarray | None = None) -> np.ndarray:
     """Projection from two halves of each player's season (rows match).
 
     within:  how much a player differs from himself; between: how much players differ.
     Directions are kept by their ratio, after scaling so that within-player noise is equal
     everywhere, and weighted by reliability: between / (between + within).
+    weights: how much each row counts (older seasons can count less); None counts all alike.
     """
-    noise = np.cov((a - b).T / np.sqrt(2))
+    noise = np.cov((a - b).T / np.sqrt(2), aweights=weights)
     noise = (1 - shrink) * noise + shrink * np.diag(np.diag(noise)) + 1e-3 * np.eye(len(noise))
     centre = (a + b) / 2
-    spread = np.cov(centre.T)
+    spread = np.cov(centre.T, aweights=weights)
     values, vectors = np.linalg.eigh(noise)
     whiten = vectors @ np.diag(values ** -0.5) @ vectors.T
     ratio, axes = np.linalg.eigh(whiten @ spread @ whiten)

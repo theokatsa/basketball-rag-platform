@@ -4,8 +4,11 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from app.core.config import (
+    LLM_EXTRA,
+    LLM_HEADERS,
     LLM_TIMEOUT_SECONDS,
     LLM_PROVIDER,
+    ON_OPENROUTER,
     OPENROUTER_API_KEY,
     OPENROUTER_BASE_URL,
     OPENROUTER_MODEL,
@@ -48,11 +51,13 @@ MAX_ANSWER_TOKENS = 800
 
 
 class OpenRouterProvider(LLMProvider):
-    name = "openrouter"
+    """OpenRouter, or Gemini through Google's OpenAI-compatible endpoint (LLM_PROVIDER=gemini): the same requests."""
+    name = LLM_PROVIDER
 
     def __init__(self):
         if not OPENROUTER_API_KEY:
-            raise LLMError("OPENROUTER_API_KEY is required when LLM_PROVIDER=openrouter")
+            raise LLMError("GEMINI_API_KEY is required when LLM_PROVIDER=gemini" if LLM_PROVIDER == "gemini"
+                           else "OPENROUTER_API_KEY is required when LLM_PROVIDER=openrouter")
         self.model = OPENROUTER_MODEL
         self.last_tokens = 0  # prompt + completion tokens of the last answer, for the cost
 
@@ -60,17 +65,13 @@ class OpenRouterProvider(LLMProvider):
         data = self._post(
             f"{OPENROUTER_BASE_URL}/chat/completions",
             {
-                "model": self.model, "max_tokens": MAX_ANSWER_TOKENS,
+                "model": self.model, "max_tokens": MAX_ANSWER_TOKENS, **LLM_EXTRA,
                 "messages": [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_prompt},
                 ],
             },
-            {
-                "Authorization": f"Bearer {OPENROUTER_API_KEY}",
-                "HTTP-Referer": "http://localhost:5173",
-                "X-Title": "NBAmeetsdata",
-            },
+            {"Authorization": f"Bearer {OPENROUTER_API_KEY}", **LLM_HEADERS},
         )
         usage = data.get("usage") or {}
         self.last_tokens = int(usage.get("prompt_tokens") or 0) + int(usage.get("completion_tokens") or 0)
@@ -88,9 +89,11 @@ class OpenRouterProvider(LLMProvider):
         try:
             with httpx.stream(
                 "POST", f"{OPENROUTER_BASE_URL}/chat/completions",
-                json={"model": self.model, "stream": True, "usage": {"include": True}, "max_tokens": MAX_ANSWER_TOKENS,
+                json={"model": self.model, "stream": True, "max_tokens": MAX_ANSWER_TOKENS, **LLM_EXTRA,
+                      # the tokens used, in the last piece: OpenRouter's way, or the OpenAI way Gemini follows
+                      **({"usage": {"include": True}} if ON_OPENROUTER else {"stream_options": {"include_usage": True}}),
                       "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]},
-                headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}", "HTTP-Referer": "http://localhost:5173", "X-Title": "NBAmeetsdata"},
+                headers={"Authorization": f"Bearer {OPENROUTER_API_KEY}", **LLM_HEADERS},
                 timeout=LLM_TIMEOUT_SECONDS,
             ) as response:
                 if response.status_code != 200:

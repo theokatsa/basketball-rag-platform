@@ -1,4 +1,4 @@
-Live development questions: 67 of 67 pass (37 questions, 30 turns in 9 conversations).
+Live development questions: 70 of 70 pass (37 questions, 33 turns in 10 conversations).
 A development set: the system was changed until these passed (evaluation/live_questions.py).
 
 - ok   1. Most points in a game this season
@@ -68,3 +68,6 @@ A development set: the system was changed until these passed (evaluation/live_qu
 - ok   c9.2. And at home?
 - ok   c9.3. How has Devin Booker's scoring changed over the years at home?
 - ok   c9.4. And in the playoffs?
+- ok   c10.1. Who is the ideal player to replace Devin Booker next season?
+- ok   c10.2. why is Murray the ideal replacement?
+- ok   c10.3. why not Jaylen Brown?

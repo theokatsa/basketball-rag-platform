@@ -180,7 +180,7 @@ export function FindSimilar() {
   const [focus, setFocus] = usePersisted<string[]>('sim-focus', DEFAULT_FOCUS);
   const [minAge, setMinAge] = usePersisted('sim-min', '');
   const [maxAge, setMaxAge] = usePersisted('sim-max', '');
-  const [position, setPosition] = usePersisted('sim-pos', '');
+  const [position, setPosition] = usePersisted('sim-position', 'same'); // 'same': players who share a position with him
   const [active, setActive] = usePersisted<'any' | 'true' | 'false'>('sim-active', 'any');
   const [limit, setLimit] = usePersisted<'5' | '10' | '20'>('sim-limit', '10');
   const [search, setSearch] = usePersisted<Search | null>('sim-search', null);
@@ -203,7 +203,8 @@ export function FindSimilar() {
     if (kind === 'custom') payload.focus = focus;
     if (minAge) payload.min_age = Number(minAge);
     if (maxAge) payload.max_age = Number(maxAge);
-    if (position) payload.position = position;
+    if (position === 'same') payload.same_position = true;
+    else if (position) payload.position = position;
     if (active !== 'any') payload.is_active = active === 'true';
     setBusy(true); setError(null);
     try {
@@ -252,15 +253,15 @@ export function FindSimilar() {
 
         {kind !== 'production' && <div className="sim-row"><span>Seasons</span><Segmented label="Seasons" value={span} options={[['seasons', 'All, latest most'], ['season', 'This season']]} onChange={setSpan} /></div>}
 
-        <details className="sim-filters" open={Boolean(minAge || maxAge || position || active !== 'any')}>
-          <summary>Filters{[minAge || maxAge ? 'age' : '', position, active !== 'any' ? (active === 'true' ? 'active' : 'inactive') : ''].filter(Boolean).length ? ` · ${[minAge || maxAge ? `age ${minAge || '…'}–${maxAge || '…'}` : '', position, active !== 'any' ? (active === 'true' ? 'active' : 'inactive') : ''].filter(Boolean).join(', ')}` : ''}</summary>
+        <details className="sim-filters" open={Boolean(minAge || maxAge || (position && position !== 'same') || active !== 'any')}>
+          <summary>Filters{[minAge || maxAge ? 'age' : '', position === 'same' ? 'same position' : position, active !== 'any' ? (active === 'true' ? 'active' : 'inactive') : ''].filter(Boolean).length ? ` · ${[minAge || maxAge ? `age ${minAge || '…'}–${maxAge || '…'}` : '', position === 'same' ? 'same position' : position, active !== 'any' ? (active === 'true' ? 'active' : 'inactive') : ''].filter(Boolean).join(', ')}` : ''}</summary>
           <div className="grid-2">
             <label>Minimum age<input className="control-input" type="number" min={18} max={50} value={minAge} placeholder="Any" onChange={(e) => setMinAge(e.target.value)} /></label>
             <label>Maximum age<input className="control-input" type="number" min={18} max={50} value={maxAge} placeholder="Any" onChange={(e) => setMaxAge(e.target.value)} /></label>
           </div>
           {badAges && <p className="status error">Minimum age is above maximum age.</p>}
           <div className="grid-2">
-            <label>Position<select className="control-input" value={position} onChange={(e) => setPosition(e.target.value)}><option value="">Any</option>{POSITIONS.map((p) => <option key={p}>{p}</option>)}</select></label>
+            <label>Position<select className="control-input" value={position} onChange={(e) => setPosition(e.target.value)}><option value="same">Same as him</option><option value="">Any</option>{POSITIONS.map((p) => <option key={p}>{p}</option>)}</select></label>
             <label>Status<select className="control-input" value={active} onChange={(e) => setActive(e.target.value as typeof active)}><option value="any">Any</option><option value="true">Active only</option><option value="false">Inactive only</option></select></label>
           </div>
         </details>

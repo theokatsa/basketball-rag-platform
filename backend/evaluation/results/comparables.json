@@ -1,0 +1,181 @@
+{
+ "made": "2026-12-16 02:02 UTC",
+ "season": "2025-26",
+ "pool": "2000-01 .. 2022-23",
+ "k": 10,
+ "half_life": 6,
+ "star": "All-NBA, All-Star, or his team's best player (Game Score per game, 40+ games)",
+ "young": 23,
+ "level_weight": {
+  "chosen": 2.0,
+  "on": "2021-22",
+  "tried": {
+   "0.0": {
+    "brier": 0.1055,
+    "brier_base_rate": 0.1344,
+    "auc": 0.812
+   },
+   "0.5": {
+    "brier": 0.0992,
+    "brier_base_rate": 0.1344,
+    "auc": 0.827
+   },
+   "1.0": {
+    "brier": 0.1014,
+    "brier_base_rate": 0.1344,
+    "auc": 0.821
+   },
+   "2.0": {
+    "brier": 0.0982,
+    "brier_base_rate": 0.1344,
+    "auc": 0.823
+   }
+  }
+ },
+ "star_potential": {
+  "season": "2022-23",
+  "outcome": "star season in 2023-24 .. 2025-26",
+  "players": 103,
+  "became_stars": 14,
+  "brier": 0.0782,
+  "brier_base_rate": 0.1174,
+  "auc": 0.868,
+  "who": [
+   [
+    "Josh Giddey",
+    0.92,
+    true
+   ],
+   [
+    "Evan Mobley",
+    0.92,
+    true
+   ],
+   [
+    "LaMelo Ball",
+    0.87,
+    true
+   ],
+   [
+    "Jalen Green",
+    0.71,
+    false
+   ],
+   [
+    "Tyrese Maxey",
+    0.7,
+    true
+   ],
+   [
+    "Jalen Duren",
+    0.63,
+    true
+   ],
+   [
+    "Onyeka Okongwu",
+    0.59,
+    false
+   ],
+   [
+    "Darius Garland",
+    0.58,
+    true
+   ],
+   [
+    "Alperen Sengun",
+    0.57,
+    true
+   ],
+   [
+    "Devin Vassell",
+    0.54,
+    false
+   ],
+   [
+    "Bennedict Mathurin",
+    0.51,
+    false
+   ],
+   [
+    "Tyler Herro",
+    0.46,
+    true
+   ],
+   [
+    "Walker Kessler",
+    0.46,
+    false
+   ],
+   [
+    "Mark Williams",
+    0.43,
+    false
+   ],
+   [
+    "Jaden Ivey",
+    0.42,
+    false
+   ],
+   [
+    "Scottie Barnes",
+    0.4,
+    true
+   ],
+   [
+    "Tre Jones",
+    0.38,
+    false
+   ],
+   [
+    "Killian Hayes",
+    0.36,
+    false
+   ],
+   [
+    "James Wiseman",
+    0.3,
+    false
+   ],
+   [
+    "Malaki Branham",
+    0.27,
+    false
+   ],
+   [
+    "KJ Martin",
+    0.27,
+    false
+   ],
+   [
+    "Franz Wagner",
+    0.27,
+    false
+   ],
+   [
+    "Precious Achiuwa",
+    0.24,
+    false
+   ],
+   [
+    "AJ Griffin",
+    0.24,
+    false
+   ],
+   [
+    "Jonathan Kuminga",
+    0.24,
+    false
+   ]
+  ]
+ },
+ "next_points": {
+  "season": "2024-25 -> 2025-26",
+  "players": 317,
+  "mae": {
+   "comparables": 2.847,
+   "same": 2.791,
+   "projection": 2.631,
+   "blend": 2.683
+  }
+ }
+}

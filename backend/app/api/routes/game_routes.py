@@ -102,6 +102,16 @@ def read_fit(player_id: int, db: Session = Depends(get_db)):
     return fit
 
 
+@router.get("/insights/players/{player_id}/replacements")
+def read_replacements(player_id: int, partners: str | None = Query(None, pattern=r"^\d+(,\d+){0,3}$"), limit: int = Query(6, ge=1, le=12), db: Session = Depends(get_db)):
+    """Players on other teams who could take over this player's role, next to his team's best other players
+    (or the partners given)."""
+    result = recommend_service.replacement_for(db, player_id, [int(i) for i in partners.split(",")] if partners else None, limit)
+    if result is None:
+        raise HTTPException(404, "No replacement profile for this player")
+    return result
+
+
 @router.get("/insights/players/{player_id}/defenders")
 def read_defenders(player_id: int, db: Session = Depends(get_db)):
     return insight_service.defenders(db, player_id)

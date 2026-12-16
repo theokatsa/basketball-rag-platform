@@ -40,6 +40,7 @@ class SimilarPlayerSearchRequest(BaseModel):
     kind: Literal["overall", "style", "production", "custom"] = "overall"
     focus: list[str] = Field(default_factory=list, max_length=12)  # kind "custom": aspect keys from GET /search/aspects
     span: Literal["seasons", "season"] = "seasons"
+    same_position: bool = False  # only players who share a listed position with him
 
     @model_validator(mode="after")
     def validate_reference_player(self):

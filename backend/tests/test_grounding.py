@@ -55,6 +55,26 @@ class Attribution(unittest.TestCase):
         self.assertTrue(check("Jokić had a net rating of +10.8 versus Embiid’s +5.8 [1, 2].", "?", docs, names)["grounded"])
         self.assertEqual(check("Jokić had a net rating of +5.8 [2].", "?", docs, names)["misattributed"], ["5.8 (Nikola Jokić)"])
 
+    def test_a_surname_inside_another_full_name(self):
+        # "Anthony" of "Anthony Edwards" is not Cole Anthony (found 2026-12-16)
+        docs = ["Anthony Edwards (MIN; overall score 98). Cole Anthony (MIL; overall score 95)."]
+        names = ("Anthony Edwards", "Cole Anthony")
+        self.assertTrue(check("Anthony Edwards has an overall score of 98 [1].", "?", docs, names)["grounded"])
+        self.assertEqual(check("Anthony Edwards has an overall score of 95 [1].", "?", docs, names)["misattributed"], ["95 (Anthony Edwards)"])
+
+    def test_respectively_pairs_names_and_numbers_in_order(self):
+        docs = ["Jaylen Brown (BOS; overall score 95). Anthony Edwards (MIN; overall score 98)."]
+        names = ("Jaylen Brown", "Anthony Edwards")
+        self.assertTrue(check("Jaylen Brown and Anthony Edwards have overall scores of 95 and 98, respectively [1].", "?", docs, names)["grounded"])
+        self.assertFalse(check("Jaylen Brown and Anthony Edwards have overall scores of 98 and 95, respectively [1].", "?", docs, names)["grounded"])
+
+    def test_per_36_and_numbers_of_a_pair(self):
+        docs = ["Jalen Brunson (NYK; plays like him 0.74; alike in assists per 36)."]
+        names = ("Jalen Brunson", "Jamal Murray")
+        answer = "Jalen Brunson could take over Jamal Murray's role [1]. The two players have a similarity of 0.74, alike in assists per 36 [1]."
+        result = check(answer, "?", docs, names)
+        self.assertEqual((result["misattributed"], result["unsupported_numbers"]), ([], []))
+
     def test_without_names_nothing_changes(self):
         self.assertTrue(check("Jokic averaged 30.4 points [1].", "?", LIST)["grounded"])
 

@@ -8,6 +8,7 @@ from app.services.insight_service import explain_similarity
 from app.services.style_model import standardise
 from app.services.league_data import people
 from app.services.retrieval import stat_neighbours
+from app.services.style_model import shares_position
 from app.services.similarity_service import blended, explain, neighbours, neighbours_blended, role_name, table
 from app.services.stat_vectors import SeasonVectors, describe, load_season
 from app.services.text_utils import normalize_name
@@ -46,6 +47,7 @@ def search_similar_players(
     kind: str = "overall",
     span: str = "seasons",
     focus: list[str] | None = None,
+    same_position: bool = False,
 ):
     """kind: "overall" or "style" (learned from shots and box scores) or "production" (twelve averages),
     or "custom": the aspects in `focus` (the model's areas and the ones it does not see, app/services/aspects.py).
@@ -59,6 +61,9 @@ def search_similar_players(
     if reference_id is None:
         return None
     filters = {"min_age": min_age, "max_age": max_age, "position": position, "is_active": is_active, "team_id": team_id}
+    # same_position: only players sharing a listed position with him (a shooting guard is not compared with a
+    # forward); asked for more, then filtered, so the list still has `limit` players.
+    wanted, limit = limit, (min(limit * 5, 120) if same_position else limit)
     span = "season" if kind == "production" else span
     if kind == "custom":
         found = _by_aspects(db, reference_id, focus or [], span, limit, **filters)
@@ -97,7 +102,10 @@ def search_similar_players(
                 "aspects": compare_aspects(db, reference_id, other),
             }
         )
-    return results
+    if same_position:
+        own = vectors.rows[vectors.index[reference_id]]["position"]
+        results = [r for r in results if shares_position(own, r["position"])]
+    return results[:wanted]
 
 
 def _by_aspects(db, reference_id, focus, span, limit, min_age, max_age, position, is_active, team_id):
@@ -148,15 +156,16 @@ def _by_production(db, vectors, reference_id, limit, min_age, max_age, position,
 YOUNGER_BY = 3  # seasons
 
 
-def get_similar_players(db: Session, player_id: int, season: str | None = None, limit: int = 5, kind: str = "overall", variant: str = "any", span: str = "seasons"):
-    """variant: "younger" by three years or more, or "better" by overall score."""
+def get_similar_players(db: Session, player_id: int, season: str | None = None, limit: int = 5, kind: str = "overall", variant: str = "any", span: str = "seasons", same_position: bool = False):
+    """variant: "younger" by three years or more, or "better" by overall score. same_position: only players who
+    share a listed position with him."""
     if variant == "any":
-        return search_similar_players(db=db, player_id=player_id, season=season, limit=limit, kind=kind, span=span) or []
+        return search_similar_players(db=db, player_id=player_id, season=season, limit=limit, kind=kind, span=span, same_position=same_position) or []
     folk = people(db)
     if player_id not in folk.index:
         return []
     me = folk.loc[player_id]
     if variant == "younger":
-        return search_similar_players(db=db, player_id=player_id, season=season, limit=limit, kind=kind, max_age=int(me.age) - YOUNGER_BY, span=span) or []
-    found = search_similar_players(db=db, player_id=player_id, season=season, limit=60, kind=kind, span=span) or []
+        return search_similar_players(db=db, player_id=player_id, season=season, limit=limit, kind=kind, max_age=int(me.age) - YOUNGER_BY, span=span, same_position=same_position) or []
+    found = search_similar_players(db=db, player_id=player_id, season=season, limit=60, kind=kind, span=span, same_position=same_position) or []
     return [r for r in found if r["player_id"] in folk.index and (folk.at[r["player_id"], "overall_score"] or 0) > (me.overall_score or 0)][:limit]

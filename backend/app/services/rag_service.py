@@ -369,7 +369,12 @@ def rules_first(english: str) -> bool:
     from app.services import play_facts
     if len(chat_seasons()[0]) < 2:
         return False
-    return bool(play_facts.topics(english.lower()) or _RULES_FIRST.search(english) or season_compare.wanted(english))
+    return bool(play_facts.topics(english.lower()) or _RULES_FIRST.search(english) or season_compare.wanted(english) or _REPLACING.search(english))
+
+
+# Taking over a player's role (team_facts.replacement_answer, replacement_why): the structured query has no field for
+# it, so the model read these as "other" and the answer carried a warning that it "could not use this question".
+_REPLACING = re.compile(r"\breplac(?:e|es|ed|ing|ement|ements)\b|\bsuccessor\b|\bfill .{0,25}shoes\b|\btake over (?:for|from)\b|\btake over \w+(?: \w+)?'s role\b", re.I)
 
 
 def _across(s: StatQuery) -> bool:
@@ -582,7 +587,7 @@ def _answer_question(db: Session, question: str, season: str | None, limit: int,
             return _declined(f"This version of the question cannot be calculated: {error}", question, "edited", query, "")
     model_paused = reader is None and default_reader() == "llm" and not llm_reader.available()
     if model_paused and reader != "rules-after-llm":
-        _step("Read by the word-matching reader", ["The language model has no credit right now, so it is not asked; the rules read the question and the database calculates the answer."])
+        _step("Read by the word-matching reader", ["The language model has no credit or has reached its limit right now, so it is not asked; the rules read the question and the database calculates the answer."])
     if (reader or default_reader()) == "llm" and (season is None or season == season_name(db)) and not (reader is None and rules_first(resolved)) and not model_paused:
         _step(f"Asking {llm_reader.READER_MODEL} to turn it into a database query", ["It fills in a structured query and never writes a number: the database calculates them."])
         reading = llm_reader.read(resolved, earlier, [to_english(h) for h in (history or [])], before)
@@ -840,7 +845,7 @@ def _answer(db: Session, question: str, season: str | None, limit: int, original
         return result | {"answer": reason, "provider": "declined"}
 
     generation = time.perf_counter()
-    if OPENROUTER_API_KEY and _writing.get():
+    if OPENROUTER_API_KEY and _writing.get() and llm_reader.available():  # not while the model has no credit or limit left
         provider = get_llm_provider()
         listener = _progress.get()
         _step(f"Writing the answer with {provider.model}, only from these sources" + (", as a view argued from the numbers" if system is OPINION_PROMPT else ""),
@@ -855,6 +860,8 @@ def _answer(db: Session, question: str, season: str | None, limit: int, original
             result |= {"answer": text, "provider": provider.name, "model": provider.model, "generation_tokens": provider.last_tokens}
         except LLMError as error:  # no credit, no network, a timeout: answer as if no model were connected
             log.warning("language model failed: %s", error)
+            if llm_reader.refused(error):
+                llm_reader.pause()
             result["model_error"] = str(error).split(":")[0][:80]  # the status only; the provider's message stays in the log
             _step("The language model did not answer, so the calculated answer is shown as it is", [result["model_error"]])
             if listener and shown:

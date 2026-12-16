@@ -10,9 +10,10 @@ import { toZoneMap, useLeagueZones, ZoneCourt, ZoneList } from '../components/Co
 import { Dropdown } from '../components/Dropdown';
 import { BackIcon } from '../components/Icons';
 import { Pagination, usePaged } from '../components/Pagination';
+import { Replacements } from '../components/Replacements';
 import { formatStat, statByKey, minGames } from '../stats';
 import { teamColor, teamVars } from '../teamColors';
-import type { TeamPart, TeamSide, TeamSummary, TeamZoneRow } from '../types';
+import type { PlayerDirectoryRow, TeamPart, TeamSide, TeamSummary, TeamZoneRow } from '../types';
 import { useApi } from '../useApi';
 import { usePersisted } from '../usePersisted';
 import { formatDate, rankLabel } from '../utils';
@@ -219,6 +220,23 @@ function TargetPanel({ id }: { id: number }) {
   );
 }
 
+/** For any player of the squad: who on other teams could take over his role. */
+function IdealReplacements({ id, roster }: { id: number; roster: PlayerDirectoryRow[] }) {
+  const regulars = roster.filter((p) => (p.games_played ?? 0) >= minGames(30) && (p.minutes ?? 0) >= 20);
+  const [picked, setPicked] = usePersisted(`replace-${id}`, '');
+  const chosen = regulars.find((p) => String(p.player_id) === picked) ?? regulars[0];
+  if (!chosen) return null;
+  return (
+    <section className="panel">
+      <div className="panel-header">
+        <div><h2>Ideal replacements</h2><p>If a player left, who on other teams could take over his role next to the rest of this squad</p></div>
+        <Dropdown label="Player leaving" showLabel value={String(chosen.player_id)} options={regulars.map((p) => ({ value: String(p.player_id), label: p.full_name, note: `${(p.points ?? 0).toFixed(1)} pts` }))} onChange={setPicked} />
+      </div>
+      <Replacements key={chosen.player_id} playerId={chosen.player_id} />
+    </section>
+  );
+}
+
 /** Teams with the same way of playing, whatever their strength. */
 function SimilarTeams({ id, all }: { id: number; all: TeamSummary[] }) {
   const { go } = useApp();
@@ -356,6 +374,7 @@ export function Team({ id }: { id: number }) {
       </section>
       <TeamSeasons id={id} />
       <TargetPanel id={id} />
+      <IdealReplacements id={id} roster={roster} />
       <SimilarTeams id={id} all={data} />
       <section className="panel">
         <div className="panel-header"><div><h2>Results</h2><p>{games.length} games</p></div><div className="panel-tools"><Segmented label="Place" value={where} options={[['all', 'All'], ['home', 'Home'], ['away', 'Away']]} onChange={setWhere} /><Segmented label="Result" value={result} options={[['all', 'All'], ['won', 'Won'], ['lost', 'Lost']]} onChange={setResult} /></div></div>

@@ -40,6 +40,16 @@ class Memory(unittest.TestCase):
         self.assertEqual(self.resolve("And in the playoffs?", last), "Was Jayson Tatum better this season or last season in the playoffs?")
         self.assertEqual(self.resolve("What about 2023-24?", last), "Was Jayson Tatum better this season or last season or 2023-24?")
 
+    def test_why_a_candidate_after_a_replacement_list(self):
+        # "why is Murray the ideal replacement?" was read as "who could replace Murray" (2026-12-16)
+        listed = memo(understood="Who could replace Jayson Tatum?", replacing="Jayson Tatum", rows=["Nikola Jokić"], players=["Jayson Tatum", "Nikola Jokić"])
+        self.assertEqual(self.resolve("why is Jokic the ideal replacement?", listed), "Why is Nikola Jokić a good replacement for Jayson Tatum?")
+        self.assertEqual(self.resolve("Why him?", listed), "Why is Nikola Jokić a good replacement for Jayson Tatum?")
+        explained = memo(understood="Why is Nikola Jokić a good replacement for Jayson Tatum?", replacing="Jayson Tatum", candidate="Nikola Jokić")
+        self.assertEqual(self.resolve("and why him?", explained), "Why is Nikola Jokić a good replacement for Jayson Tatum?")
+        # a "why" about something else is left alone
+        self.assertNotIn("replacement", self.resolve("Why did the Denver Nuggets lose so many games at home?", listed))
+
     def test_nothing_remembered_nothing_changed(self):
         self.assertEqual(conversation.resolve(None, "How old is he?", []), ("How old is he?", []))
 

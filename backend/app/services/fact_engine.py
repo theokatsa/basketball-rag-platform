@@ -401,6 +401,21 @@ def replacement_roles(q: Query) -> tuple[dict, list[dict]] | None:
     return leaving[0], [p for p in q.players if p["player_id"] != leaving[0]["player_id"]]
 
 
+def replacement_pick(q: Query, leaving: dict, others: list[dict]) -> tuple[list[dict], dict] | None:
+    """In "why is Jamal Murray a good replacement for Devin Booker (next to Kevin Durant)?": (the partners, the candidate).
+    The candidate is the first other player named without "next to" or "alongside" before him."""
+    text = normalize_name(q.text)
+    placed = []
+    for p in others:
+        found = [m.start() for w in normalize_name(p["full_name"]).split() if len(w) > 2 and (m := re.search(rf"(?<!\w){re.escape(w)}(?!\w)", text))]
+        if found:
+            placed.append((min(found), p))
+    picks = [p for at, p in sorted(placed, key=lambda x: x[0]) if not re.search(rf"\b(?:{PARTNER_BEFORE})\s*$", text[max(0, at - 25):at])]
+    if not picks:
+        return None
+    return [p for p in others if p["player_id"] != picks[0]["player_id"]], picks[0]
+
+
 def player_compare(db, q: Query) -> Fact | None:
     metrics = q.metrics[:3] or [PLAYER_BY_KEY[k] for k in ("points", "rebounds", "assists", "steals", "blocks", "ts", "three_pct", "net_rating", "overall_score")]
     sums = sum_players(db, q)
@@ -676,7 +691,10 @@ def _about_players(db, q: Query) -> Fact | None:
         return audience(db, q)
     if len(q.players) >= 5 and has(r"line[- ]?ups?|five|together|unit|do|fit|rate", low):
         return tf.lineup(db, q)
-    if (roles := replacement_roles(q)) and has(r"who|which|sign\w*|replac\w*|get|add|target\w*|trade|acquire|candidates?|options?|players?", low):
+    if (roles := replacement_roles(q)) and has(r"why|how come|what makes|explain\w*|reasons?", low) and (picked := replacement_pick(q, *roles)):
+        if fact := tf.replacement_why(db, q, roles[0], *picked):  # "why is Murray the ideal replacement for Booker?"
+            return fact
+    if roles and has(r"who|which|sign\w*|replac\w*|get|add|target\w*|trade|acquire|candidates?|options?|players?", low):
         if fact := tf.replacement_answer(db, q, *roles):
             return fact
     if len(q.players) == 1 and has(r"teammates?|fits?|complement\w*|partners?|alongside|next to", low) and has(r"ideal|best|good|fits?|should|complement\w*|perfect|who", low) and not has(r"net rating|minutes|duo|pairing|played with", low):

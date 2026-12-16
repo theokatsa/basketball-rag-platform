@@ -19,6 +19,8 @@ import { GameLogs } from './GameLogs';
 import { BackIcon, CompareIcon, HeartIcon } from './Icons';
 import { RadarChart, toneFor } from './RadarChart';
 import { ShotChart } from './ShotChart';
+import { Replacements } from './Replacements';
+import { Comparables } from './Comparables';
 
 type Props = { detail: PlayerDetailData | null; loading: boolean; error: string | null; onBack: () => void; onRetry?: () => void };
 type Section = 'overview' | 'seasons' | 'shots' | 'games' | 'similar' | 'fit';
@@ -144,9 +146,10 @@ function Similar({ similar: first, playerId }: { similar: SimilarPlayerResult[];
   const [kind, setKind] = useState<Kind>('overall');
   const [variant, setVariant] = useState<'any' | 'younger' | 'better'>('any');
   const [span, setSpan] = useState<'seasons' | 'season'>('seasons');
-  const plain = kind === 'overall' && variant === 'any' && span === 'seasons';
+  const [place, setPlace] = useState<'same' | 'any'>('same');
+  const plain = kind === 'overall' && variant === 'any' && span === 'seasons' && place === 'same';
   const audience = useApi<{ viewers: number; rank: number | null; players: number; users: number; simulated: number }>(`/players/${playerId}/audience`);
-  const alternative = useApi<SimilarPlayerResult[]>(plain ? null : `/players/${playerId}/similar?limit=6&kind=${kind}&variant=${variant}&span=${span}`);
+  const alternative = useApi<SimilarPlayerResult[]>(plain ? null : `/players/${playerId}/similar?limit=6&kind=${kind}&variant=${variant}&span=${span}&position=${place}`);
   const similar = plain ? first : alternative.data ?? [];
   const { byId, user, compareIds, setCompareIds, go } = useApp();
   const [chosen, setChosen] = useState(0);
@@ -167,7 +170,7 @@ function Similar({ similar: first, playerId }: { similar: SimilarPlayerResult[];
   return (
     <>
       <section className="panel wide">
-        <div className="panel-header"><div><h2>Similar players</h2><p>Pick one to see why.</p></div><div className="panel-tools similar-tools"><Segmented label="Compare by" value={kind} options={KINDS} onChange={(k) => { setKind(k); setChosen(0); }} /><Segmented label="Show" value={variant} options={[['any', 'Anyone'], ['younger', 'Younger'], ['better', 'Better']]} onChange={(v) => { setVariant(v); setChosen(0); }} />{kind !== 'production' && <Segmented label="Seasons" value={span} options={[['seasons', 'All seasons'], ['season', 'This season']]} onChange={(v) => { setSpan(v); setChosen(0); }} />}</div></div>
+        <div className="panel-header"><div><h2>Similar players</h2><p>Pick one to see why.</p></div><div className="panel-tools similar-tools"><Segmented label="Compare by" value={kind} options={KINDS} onChange={(k) => { setKind(k); setChosen(0); }} /><Segmented label="Show" value={variant} options={[['any', 'Anyone'], ['younger', 'Younger'], ['better', 'Better']]} onChange={(v) => { setVariant(v); setChosen(0); }} /><Segmented label="Position" value={place} options={[['same', 'Same position'], ['any', 'Any position']]} onChange={(v) => { setPlace(v); setChosen(0); }} />{kind !== 'production' && <Segmented label="Seasons" value={span} options={[['seasons', 'All seasons'], ['season', 'This season']]} onChange={(v) => { setSpan(v); setChosen(0); }} />}</div></div>
         {kind !== 'production' && span === 'seasons' && (similar[0]?.own_seasons?.length ?? 0) > 0 && <p className="radar-note similar-span-note">Every player is described by his seasons up to this one, the latest counting most: {own?.full_name ?? 'this player'} is {weights(similar[0].own_seasons ?? [])}. The weights were measured: they are the mix that best finds a player’s own next season.</p>}
         {!plain && alternative.error ? <p className="status error">{alternative.error}</p> : !plain && !alternative.data ? <Loading height="18rem" /> : !similar.length ? <p className="status">No player matches.</p> : (
           <div className="similar-split">
@@ -221,6 +224,10 @@ function FitPanels({ playerId }: { playerId: number }) {
         <div className="panel-header"><div><h2>Ideal teammates</h2><p>Players on other teams who cover weaker skills without needing the same ball</p></div></div>
         <div className="ideal-grid">{data.ideal_teammates.map((t) => { const p = byId.get(t.player_id); return p && <article key={t.player_id} style={teamVars(p.club_team_id)}><PlayerCell player={p} /><p>{t.reasons.length ? `Brings ${t.reasons.join(', ')}.` : 'Strong all-round fit.'}</p><small>{t.usage.toFixed(0)}% usage, overall score {t.score}</small></article>; })}</div>
         <p className="radar-note">Skills below average that a teammate should cover: {data.skills.filter((s) => s.z < -0.25).sort((a, b) => a.z - b.z).slice(0, 4).map((s) => s.label).join(', ') || 'none stand out'}. This is a statistical fit, not a trained model.</p>
+      </section>
+      <section className="panel wide">
+        <div className="panel-header"><div><h2>Who could replace him</h2><p>Players on other teams who play like him, are as good, and fit next to his best teammates</p></div></div>
+        <Replacements playerId={playerId} heading={false} />
       </section>
       {pairs.length > 0 && (
         <section className="panel wide">
@@ -313,6 +320,7 @@ export function PlayerDetail({ detail, loading, error, onBack, onRetry }: Props)
         {section === 'shots' && <section className="panel wide"><div className="panel-header"><div><h2>Shot chart</h2></div></div>{shots ? <ShotChart shots={shots} /> : <span className="skeleton" style={{ height: '30rem' }} />}</section>}
         {section === 'games' && (logs ? <GameLogs logs={logs} /> : <section className="panel wide"><span className="skeleton" style={{ height: '20rem' }} /></section>)}
         {section === 'similar' && <Similar similar={similar} playerId={player.id} />}
+        {section === 'similar' && <Comparables playerId={player.id} />}
         {section === 'fit' && <FitPanels playerId={player.id} />}
       </div>
     </section>
