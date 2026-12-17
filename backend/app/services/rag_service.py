@@ -15,7 +15,7 @@ from pydantic import ValidationError
 
 from app.core.config import OPENROUTER_API_KEY, QUESTION_READER
 from app.core.scope import CURRENT_SEASON, KINDS, Scope, chat_seasons, scope, use_scope
-from app.services import conversation, fact_engine, llm_reader, opinion_service, query_executor, season_compare, season_span, team_counts, game_runs, when
+from app.services import conversation, fact_engine, llm_reader, opinion_service, query_executor, season_compare, season_span, team_counts, game_runs, matchup_facts, paint_facts, when
 from app.services.query_executor import QueryError
 from app.services.stat_query import StatQuery
 from app.services.cache import cached
@@ -56,6 +56,9 @@ Rules:
 - If the sources do not answer the question, say what is missing in one sentence and stop.
 - Answer first: the name with its number (e.g. "Zach LaVine, 44.6% from three"), the season and team when a source gives them.
 - When a source lists players, teams or games, give the whole list with their numbers, not only how many there are.
+- When a source ranks several (a ranking, matchups, the closest players), answer with the first in one sentence, then give the whole
+  ranking in the same order as a numbered list that starts at the first ("1. <the first>, 2. ..."), even when the question asks for
+  "the best" or "who" in the singular.
 - When a source gives numbers season by season, give every season and the total for all of them, not only the latest.
 - When "How the sources were found" says nearest statistical profiles, the sources after [1] are the players most similar to the
   one in [1], closest first: name them in that order with a few of their numbers.
@@ -634,6 +637,23 @@ def _answer_question(db: Session, question: str, season: str | None, limit: int,
             _step(f"Read as: “{reading.query.restated or english}”", _query_words(reading.query))
         if reader is None and game_runs.wanted(resolved) and (run_fact := game_runs.answer(db, resolved)):
             return _whole_fact(db, run_fact, resolved, question, season, limit, reading)
+        if reader is None and re.search(r"\b(?:five|5|four|4|three|3)[- ]man\b|\blineups?\b|\bstarting (?:five|unit)\b", resolved, re.I) \
+                and not re.search(r"\btwo[- ]man\b|\bduos?\b|\bpairs?\b", resolved, re.I):
+            # "Best five-man lineup for the Knicks": lineups a team used are not stored, only two-man pairs (coverage sweep, 2026-12-17)
+            return _declined("Lineups of three or more players are not stored: the database holds two-man pairs. Ask, for example, "
+                             "“Which Knicks pair has the best net rating?”, or build a five on the Lineup Builder page.",
+                             resolved, "llm", reading.query.model_dump() if reading.query is not None else None, "", reading)
+        if reader is None and paint_facts.wanted(resolved, reading.query.players if reading.query is not None else []):
+            # "Which team allows the fewest points in the paint?": declined as not recorded; the shot charts hold it (coverage sweep, 2026-12-17)
+            kept = reading.query.season if reading.query is not None and reading.query.season in chat_seasons()[0] else None
+            if (paint := paint_facts.answer(db, resolved, kept)) is not None:
+                return _whole_fact(db, paint, resolved, question, season, limit, reading)
+        if reader is None and (reading.query is None or reading.query.topic in ("other", "opinion", "season") or not reading.query.answerable) \
+                and (named_players := matchup_facts.players_in(db, resolved)) and matchup_facts.wanted(resolved, [p["full_name"] for p in named_players]):
+            # "who guards Jokic best", "Jokic against Embiid": the tracking table of who guarded whom (coverage sweep, 2026-12-17)
+            kept = reading.query.season if reading.query is not None and reading.query.season in chat_seasons()[0] else None
+            if (matchup := matchup_facts.answer(db, resolved, named_players, kept)) is not None:
+                return _whole_fact(db, matchup, resolved, question, season, limit, reading)
         named = reading.query.season if reading.query is not None and reading.query.season in chat_seasons()[0] else None
         if reader is None and team_counts.wanted(resolved) and (counted := team_counts.answer(db, resolved, not season_span.NOW_WORDS.search(resolved), named)):
             return _whole_fact(db, counted, resolved, question, season, limit, reading)
@@ -833,6 +853,13 @@ NEAREST_LABEL = "Players closest to "
 def nearest_query(db, english: str, s: StatQuery) -> StatQuery | None:
     """"Who matches Booker's FGA?", "who is closest to Jokic in rebounds?": one player, one named statistic, and words
     for "closest to his value" (query_executor.NEAREST). The query query_executor.nearest_value answers, or None."""
+    if s.measure is None and query_executor.NEAREST.search(english):
+        # "closest to Booker in height": read as "other" with no statistic; the one statistic whose words the question uses
+        from app.services.metrics import PLAYER_BY_KEY
+        hits = [(len(m[0]), k) for k, metric in PLAYER_BY_KEY.items() if (m := re.search(metric.words, english, re.I))]
+        if hits and (len(hits) == 1 or sorted(hits)[-1][0] > sorted(hits)[-2][0]):
+            s = s.model_copy(update={"measure": {"stat": max(hits)[1], "basis": "per_game"}, "entity": "player"})
+            s = StatQuery.model_validate(s.model_dump())
     if s.measure is None or s.measure.plus or s.measure.divide_by or not query_executor.NEAREST.search(english) \
             or not query_executor._stat_named(s.model_copy(update={"restated": english})):
         return None

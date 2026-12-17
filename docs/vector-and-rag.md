@@ -2006,3 +2006,33 @@ those over .500; the writer sometimes says "only X did it" of a ranking's leader
 
 Checks: 167 unit tests pass; the word-matching reader on the third set (24 of 91, 38 of 137) and on the comparison set
 (114 of 148) is unchanged (`check3_*_20261217`). The fourth set was not run again: it is used.
+
+### 32.11 Coverage sweep: every stored statistic in every common question form (2026-12-17)
+
+`backend/evaluation/coverage_sweep.py` asks the live chat 245 generated questions (development data, not a test set): each of
+the 46 player statistics as one player's value, the league leader, two players compared and "closest to a player"; each of the
+36 team statistics as one team's value, the best team and two teams compared; 15 filters and splits; 15 teammate and matchup
+questions. One-value answers are checked against the database; every answer is triaged (declined, "the sources do not",
+no number, wrong value). Results: `evaluation/results/coverage_sweep_20261217_run1.jsonl` and `_run2.jsonl`.
+
+| | Run 1 | Run 2 (after the fixes below) |
+|---|---|---|
+| Right (triage) | 231 / 245 | 241 / 245 |
+| One player's value, checked against the database | 46 / 46 | 45 / 46 (the regression below, fixed after) |
+| Closest to a player | 12 / 16 | 16 / 16 |
+| Teammates and matchups | 8 / 15 | 14 / 15 (the 15th: five-man lineups, declined on purpose) |
+
+Fixes:
+
+| Problem | Fix |
+|---|---|
+| "Who matches Booker's FGA?": read as an opinion, or as "exactly 0 shots"; nobody found | `query_executor.nearest_value` + `rag_service.nearest_query`: everyone who qualifies, ordered by the distance from his value; says how many share it exactly |
+| "Closest to Booker in effective FG% / offensive rebound % / turnover %" fell through | `_stat_named` also uses each statistic's own words (`Metric.words`); with no statistic in the reading, the one the question's words name |
+| Matchups declined as outside the data (4 of 5) | `matchup_facts.py`: the tracking table `player_matchups`, every regular season held summed when none is named; defenders of a player (fewest points per 100 possessions, lowest FG%, most points, most possessions), attackers a defender guarded, two players each way; small samples left out (40 possessions, 15 shots) |
+| The writer cut a ranking to its leader ("who guards Jokić best?") | Live writer rule (SYSTEM_PROMPT only; WRITER_1 of the evaluations unchanged): the first, then the whole ranking as a numbered list |
+| "Points allowed in the paint" declined as not recorded | `paint_facts.py`: made shots in NBA's restricted area and paint zones, two points each, per game, scored or allowed |
+| "Best five-man lineup": an empty answer | Declined plainly: only two-man pairs are stored; points to the pair question and the Lineup Builder |
+| Run 2 regression: "opponent FG% when he defends" taken as a matchup | Statistics named after defending, and "compare", stay season questions unless matchup words are used |
+
+`tests/test_matchups.py` holds the routing cases (no database, no model). The paint fix and the regression fix were checked
+offline only (direct database calls and unit tests), as the user's model credit was running low.

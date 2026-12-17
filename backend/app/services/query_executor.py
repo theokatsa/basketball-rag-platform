@@ -518,7 +518,9 @@ def nearest_value(db, s: StatQuery, limit: int = 8) -> Fact | None:
         return f"{abs(d):.{digits}f} {word}"
     lines = [f"{_name(frame, k)}{f' ({team(k)})' if team(k) else ''} {measure.show(values[k])} ({diff(k)})" for k in gap.index]
     q = _slice(db, base)
-    answer = (f"{who}: {measure.show(target)} {measure.label} ({' '.join(q.scope) or data.season_name(db)}). Closest to him, of the players who qualify: "
+    same = int((values.drop(pid, errors="ignore").dropna().map(measure.show) == measure.show(target)).sum())
+    tied = f" {same} other players have the same value; the first {min(same, limit)} are listed." if same > limit else ""
+    answer = (f"{who}: {measure.show(target)} {measure.label} ({' '.join(q.scope) or data.season_name(db)}).{tied} Closest to him, of the players who qualify: "
               + "; ".join(lines) + ".")
     rows = [[who + " (asked)", team(pid), measure.show(target), ""]] + [[_name(frame, k), team(k), measure.show(values[k]), diff(k)] for k in gap.index]
     table = {"columns": ["Player", "Team", measure.label[:1].upper() + measure.label[1:], "Difference"], "rows": rows}
@@ -540,7 +542,12 @@ def _stat_named(s: StatQuery) -> bool:
     stats = [s.measure.stat, *s.measure.plus]
     if s.measure.divide_by:
         stats.append(s.measure.divide_by)
-    return any(re.search(STAT_HINTS.get(x, re.escape(x.replace("_", " ")[:4])), s.restated, re.I) for x in stats)
+    def named(x: str) -> bool:
+        metric = (PLAYER_BY_KEY if s.entity == "player" else TEAM_BY_KEY).get(x)
+        # the statistic's own words ("effective field goal percentage", "turnover rate"; coverage sweep, 2026-12-17)
+        return bool(re.search(STAT_HINTS.get(x, re.escape(x.replace("_", " ")[:4])), s.restated, re.I)
+                    or metric is not None and re.search(metric.words, s.restated, re.I))
+    return any(named(x) for x in stats)
 
 
 def _against_seasons(db, s: StatQuery, ids: list[int], names: list[str]) -> str:
