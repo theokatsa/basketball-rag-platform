@@ -30,8 +30,22 @@ function doubt(result: Answer): string | null {
   return null;
 }
 
+/** One short line when the grounding check finds a number the sources lack. The owner check
+ * (numbers the sources give to another player or team) misfires on lists and tables, so it is
+ * kept in the logs and the evaluation, not shown under the answer. */
+function checkNote(c: Checks): string | null {
+  const n = c.unsupported_numbers.length;
+  if (n > 0) {
+    const shown = c.unsupported_numbers.slice(0, 3).join(', ');
+    return n === 1 ? `One number (${shown}) is not in the sources; open the sources to check it.`
+      : `${n} numbers (${shown}${n > 3 ? ', …' : ''}) are not in the sources; open the sources to check them.`;
+  }
+  if (c.invalid_citations.length > 0) return 'The answer cites a source that is not in the list; check the sources.';
+  return null;
+}
+
 const FOLLOW_UPS = ['And at home?', 'What about Jokic?', 'And against the Celtics?'];
-export const SCOPE = 'The 2023-24, 2024-25 and 2025-26 seasons, each with its regular season, play-in and playoffs: box scores, shots, every play of every game (buzzer-beaters, game-winners, comebacks, technicals), matchups, two-man lineups, team results, quarters and clutch time. The season comes from the question or the day it names; a question that names none is about the current season, and a follow-up stays where the conversation was.';
+export const SCOPE = 'The 2023-24, 2024-25 and 2025-26 seasons, each with its regular season, play-in and playoffs: box scores, shots, every play of every game (buzzer-beaters, game-winners, comebacks, technicals), matchups, two-man lineups, team results, quarters and clutch time. The season comes from the question or the day it names; for records and rankings a question that names none looks across every season held ("this season" keeps it to the current one), and a follow-up stays where the conversation was.';
 export const NOT_COVERED = 'Careers before these seasons, award winners and the draft, contracts and salaries, and what numbers cannot tell, such as character, injuries or news. Judgements such as "who is better" or "who should the Lakers sign" are answered as a view built on the numbers.';
 
 function status(result: Answer): { label: string; tone: 'good' | 'plain' | 'warn' | 'accent' } {
@@ -238,7 +252,7 @@ export function AskAnswer({ result, question, busy, latest = true, onAsk, onReca
         {result.table && result.table.rows.length > 1 && <AnswerTable table={result.table} />}
         {result.checks && result.provider !== 'extractive' && result.provider !== 'calculated' && (result.checks.grounded
           ? result.checks.numbers > 0 && <p className="check-line good">All {result.checks.numbers} numbers in the answer appear in the sources.</p>
-          : <p className="check-line bad">Check this answer: {[result.checks.unsupported_numbers.length > 0 && `not found in the sources: ${result.checks.unsupported_numbers.join(', ')}`, (result.checks.misattributed?.length ?? 0) > 0 && `the sources give these to someone else: ${result.checks.misattributed!.join(', ')}`, result.checks.invalid_citations.length > 0 && `cites missing sources: ${result.checks.invalid_citations.join(', ')}`].filter(Boolean).join('; ')}.</p>)}
+          : checkNote(result.checks) && <p className="check-line warn" role="note">{checkNote(result.checks)}</p>)}
         {result.model_error ? <p className="check-line">The language model did not answer, so this answer was made without it.</p>
           : result.provider === 'extractive' && <p className="check-line">No language model is connected, so the answer quotes its sources.</p>}
       </article>

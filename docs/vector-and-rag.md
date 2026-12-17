@@ -610,7 +610,10 @@ number with the player or team named last before it, in the answer and in the so
 number that the sources give to someone else and never to the one the answer names ("Jokić averaged
 30.4" when the sources say "Giannis Antetokounmpo 30.4, Nikola Jokić 29.6"). Numbers a source states
 without a name, and small whole numbers (ranks, counts below 10), are not judged, to keep false alarms
-rare. The page shows "the sources give these to someone else: …".
+rare. The owner check still runs and is counted in the evaluation, but the page no longer shows it:
+on long lists and tables it pairs numbers with the wrong name and filled the space under an answer
+with false alarms. Under an answer the page shows one short line only when a number is not in the
+sources at all (at most three numbers), or when a citation points to a missing source.
 
 `evaluation/run_generation.py` measures the writer (the language model that turns sources into prose):
 every number in a source, no number given to the wrong owner, citations present and valid, whether the
