@@ -724,6 +724,31 @@ h1 { font-family: var(--font-display); font-weight: 400; letter-spacing: .03em; 
 .hw-method h3 small { display: block; margin-top: .15rem; color: var(--muted); font-size: .72rem; font-weight: 500; letter-spacing: 0; text-transform: none; }
 .hw-method ol { display: grid; gap: .35rem; margin: 0; padding-left: 1.1rem; font-size: .82rem; }
 .hw-method li span { display: block; } .hw-method li em { color: var(--muted); font-size: .72rem; font-style: normal; }
+.hw-final { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 1.4rem; align-items: center; margin-bottom: 1.4rem; padding: 1.2rem 1.3rem;
+  border: 1px solid rgba(255, 106, 19, .28); border-radius: var(--radius);
+  background: linear-gradient(120deg, rgba(255, 106, 19, .16), rgba(255, 194, 71, .05) 45%, rgba(92, 207, 230, .06)); }
+.hw-final-head { display: grid; gap: .45rem; }
+.hw-final-head .eyebrow { color: var(--accent-text); font-size: .72rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.hw-results .hw-final-head h3 { color: var(--ink); font-family: var(--font-display); font-size: 1.7rem; font-weight: 400; letter-spacing: .02em; line-height: 1.05; text-transform: none; }
+.hw-final-rows { display: grid; gap: .55rem; }
+.hw-final-row { display: grid; grid-template-columns: minmax(9rem, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; align-items: center; padding: .6rem .8rem;
+  border: 1px solid var(--line); border-radius: 12px; background: linear-gradient(90deg, rgba(0, 0, 0, .32), rgba(0, 0, 0, .12)); }
+.hw-final-row.lead { border-color: rgba(255, 106, 19, .55); background: linear-gradient(90deg, rgba(255, 106, 19, .24), rgba(255, 106, 19, .06)); box-shadow: 0 0 0 1px rgba(255, 106, 19, .15), 0 10px 28px rgba(255, 106, 19, .12); }
+.hw-final-label { font-size: .9rem; font-weight: 700; }
+.hw-final-row:not(.lead) .hw-final-label { color: var(--muted); }
+.hw-final-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .15rem .6rem; align-items: center; }
+.hw-final-bar > small { grid-column: 1 / -1; color: var(--muted); font-size: .68rem; letter-spacing: .04em; }
+.hw-final-bar i { height: 8px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.hw-final-bar em { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #8a8580, #b9b3ab); }
+.hw-final-row.lead .hw-final-bar em { background: linear-gradient(90deg, var(--accent), var(--gold)); }
+.hw-final-row.lead .hw-final-bar.decline em { background: linear-gradient(90deg, #2fae66, var(--good)); }
+.hw-final-bar b { font-family: var(--font-display); font-size: 1.35rem; font-weight: 400; min-width: 3.4rem; text-align: right; }
+.hw-final-bar b small { color: var(--muted); font-family: var(--font-body); font-size: .72rem; }
+.answer-table.hw-table .hw-group th { padding-top: .8rem; color: var(--accent-text); font-size: .68rem; font-weight: 800; letter-spacing: .06em; text-align: left; text-transform: uppercase; white-space: normal; background: transparent; }
+.answer-table.hw-table tr.hw-lead td { color: var(--ink); font-weight: 700; background: rgba(255, 106, 19, .12); }
+.answer-table.hw-table tr.hw-lead td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+@media (max-width: 900px) { .hw-final { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .hw-final-row { grid-template-columns: minmax(0, 1fr); gap: .5rem; } }
 .hw-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.2rem; }
 .hw-grid > div { display: grid; align-content: start; gap: .6rem; }
 .hw-note { color: var(--muted); font-size: .82rem; line-height: 1.45; }

@@ -48,7 +48,7 @@ function MostSearched() {
         <span className="searched-info">
           <span className="searched-tag">Top search</span>
           <b>{first.p.full_name}</b>
-          <small>{first.p.club_full_name}, {first.p.position} · {first.viewers} scouts {period}</small>
+          <small>{first.p.club_full_name}, {first.p.position} · {first.viewers} {first.viewers === 1 ? 'scout' : 'scouts'} {period}</small>
           <span className="searched-bars">
             <span className="spot-legend"><span>Per game</span><span>Beats</span></span>
             {SPOT_STATS.map((key) => { const stat = statByKey(key), r = percentile(first.p, key); return r && (
@@ -65,7 +65,7 @@ function MostSearched() {
               <span className="searched-rank">{i + 2}</span>
               <Avatar key={p.nba_player_id} name={p.full_name} nbaPlayerId={p.nba_player_id} className="player-thumb" />
               <span className="searched-name"><b>{p.full_name}</b><small>{p.club}, {p.position}</small></span>
-              <span className="searched-count"><b>{viewers}</b><small>scouts</small></span>
+              <span className="searched-count"><b>{viewers}</b><small>{viewers === 1 ? 'scout' : 'scouts'}</small></span>
             </button>
           </li>
         ))}
@@ -204,7 +204,8 @@ function MachineLearning({ openScout }: { openScout: (question?: string, tab?: '
   const { go } = useApp();
   const evaluation = useApi<EvaluationSummary>('/evaluation/summary').data;
   const proj = useApi<Projections>('/players/projections?view=next').data;
-  const rules = evaluation?.outside.find((o) => o.file === 'external_rules'), llm = evaluation?.outside.find((o) => o.file === 'external_llm');
+  // the held-out fourth set (run once): the platform against the same model answering from memory
+  const rules = evaluation?.outside.find((o) => o.file === 'baseline_web_guess'), llm = evaluation?.outside.find((o) => o.file === 'web_llm_gemini');
   const learned = evaluation?.similarity.find((s) => s.method.includes('(used)')), plain = evaluation?.similarity.find((s) => s.method === 'Twelve averages');
   const points = proj?.test_result.points;
   const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -216,8 +217,8 @@ function MachineLearning({ openScout }: { openScout: (question?: string, tab?: '
           <span className="ml-kicker">Language model + retrieval</span>
           <h3>Scout chat</h3>
           <p>Ask in plain language. A language model reads the question into a database query; the database calculates every number, and each number in the answer is checked against its sources.</p>
-          {rules && llm && <Versus model={llm.correct / llm.answerable} base={rules.correct / rules.answerable} modelLabel="Model reader" baseLabel="Word rules" format={pct} />}
-          {rules && llm && <small className="ml-proof">Questions written by others, answered right ({llm.answerable} questions)</small>}
+          {rules && llm && <Versus model={llm.correct / llm.answerable} base={rules.correct / rules.answerable} modelLabel="Platform" baseLabel="Model alone" format={pct} />}
+          {rules && llm && <small className="ml-proof">Held-out questions from the web, answered right ({llm.answerable} questions, run once); it also declined {llm.declined} of {llm.should_decline} it should</small>}
           <button type="button" className="submit-button" onClick={() => openScout()}><SparkIcon />Ask the Scout</button>
         </article>
         <article className="ml-card similar">

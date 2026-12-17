@@ -301,7 +301,7 @@ export function Chat() {
           <div className="chat-welcome">
             <span className="bot-avatar big" aria-hidden="true"><i className="brand-ball" /></span>
             <h2>What do you want to know?</h2>
-            <p>Name a season in the question (“last season”, “2023-24”, “in the playoffs”); without one it is about the current season.</p>
+            <p>Name a season in the question (“last season”, “2023-24”, “in the playoffs”). Without one, records and rankings look across every season held; “this season” keeps it to the current one.</p>
             {composer}
             <div className="starter-grid">{STARTERS.map(([kind, q]) => <button type="button" key={q} disabled={busy} onClick={() => ask(q, null)}><small>{kind}</small><span>{q}</span></button>)}</div>
             <details className="scope-details">

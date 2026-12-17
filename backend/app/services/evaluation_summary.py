@@ -9,11 +9,21 @@ from pathlib import Path
 from statistics import mean
 
 RESULTS = Path(__file__).resolve().parents[2] / "evaluation" / "results"
-OUTSIDE = [  # (file, label), the first file found of each group is used
-    (["external_rules"], "Third set (web-sourced, seen), word-matching reader"),
-    (["external_llm"], "Third set (web-sourced, seen), language-model reader"),
-    (["web_rules"], "Fourth set (web, frozen), word-matching reader"),
-    (["web_llm"], "Fourth set (web, frozen), language-model reader"),
+# (files, label, group, headline): the first file found of each row is used. Groups, in the order shown: the held-out
+# fourth set (run once, 2026-12-17), the comparison set (2023-24, a season the model saw), the third set (development).
+HELD_OUT, COMPARED, DEVELOPMENT = "Fourth set: 138 questions from the web, held out and run once", \
+    "Comparison set: 148 questions on 2023-24, a season the model saw in training", "Third set: 246 outside questions, used to develop the readers"
+OUTSIDE = [
+    (["baseline_web_cautious"], "Language model alone, cautious", HELD_OUT, False),
+    (["baseline_web_guess"], "Language model alone, told to guess", HELD_OUT, False),
+    (["web_rules"], "Platform, word-matching reader", HELD_OUT, False),
+    (["web_llm_gemini", "web_llm"], "Platform, language-model reader", HELD_OUT, True),
+    (["baseline_compare_guess_2023-24"], "Language model alone, told to guess", COMPARED, False),
+    (["compare_rules"], "Platform, word-matching reader", COMPARED, False),
+    (["compare_llm_gemini"], "Platform, language-model reader", COMPARED, True),
+    (["external_rules"], "Platform, word-matching reader", DEVELOPMENT, False),
+    (["external_llm"], "Platform, GPT-4o-mini reader", DEVELOPMENT, False),
+    (["external_llm_gemini"], "Platform, Gemini reader", DEVELOPMENT, False),
 ]
 SIMILARITY = [("12 statistics, Euclidean (before)", "12 averages"), ("42 features, Euclidean", "42 features"), ("learned, 24 dimensions", "learned (used)"), ("learned, style only, 24 dimensions", "learned, style only (used)")]
 
@@ -43,10 +53,10 @@ def summary() -> dict:
         out["retrieval"] = [{"method": m, "ndcg": round(mean(v), 3), "questions": len(v)} for m, v in modes.items()]
     if facts := _read("facts_test_final"):
         out["facts"] = {"correct": sum(bool(r["ok"]) for r in facts), "total": len(facts)}
-    for names, label in OUTSIDE:
+    for names, label, group, headline in OUTSIDE:
         for name in names:
             if data := _read(name):
-                out["outside"].append({"label": label, "file": name, **_outside(data)})
+                out["outside"].append({"label": label, "file": name, "group": group, "headline": headline, **_outside(data)})
                 break
     if seasons := _read("similarity_seasons"):  # learned on every season, with the next-season test (part 23)
         methods = seasons["methods"]

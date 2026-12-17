@@ -8,7 +8,7 @@ type Compared = { readers: { rules: Reader; llm?: Reader }; methods: Record<'key
 type Summary = {
   retrieval: { method: string; ndcg: number; questions: number }[];
   facts: { correct: number; total: number } | null;
-  outside: { label: string; answerable: number; correct: number; should_decline: number; declined: number; model: string }[];
+  outside: { label: string; group: string; headline: boolean; answerable: number; correct: number; should_decline: number; declined: number; model: string }[];
   similarity: { method: string; own_half_first: number; later_half_first: number; next_season_first?: number }[];
 };
 
@@ -16,7 +16,7 @@ const STEPS: [string, string][] = [
   ['Question', 'In English, or with Greek basketball words. A follow-up such as “and at home?” is made complete first.'],
   ['Reader', 'A language model turns the question into a small query: who, which games, which statistic, which calculation. It never writes a number. Without a model, a reader that matches words does this.'],
   ['Calculation', 'The query runs over every box score of the season asked about, held in memory, with the NBA.com qualifying minimums. What the query cannot say goes to the word-matching reader.'],
-  ['Retrieval', 'Descriptions, such as a player’s style or who guards him, come from 3,127 documents: SQL filters, pgvector and full-text search.'],
+  ['Retrieval', 'Descriptions, such as a player’s style or who guards him, come from 9,384 documents over three seasons: SQL filters, pgvector and full-text search.'],
   ['Answer', 'Written from numbered sources with citations, or the calculated sentence as it is.'],
   ['Checks', 'Every number must appear in a source and belong to the same player or team; citations must exist; an answer the system doubts says so.'],
 ];
@@ -84,9 +84,30 @@ function Results() {
   if (error) return <LoadError message={error} />;
   if (!data) return <Loading height="16rem" />;
   const top = Math.max(...data.retrieval.map((r) => r.ndcg), 1);
+  const groups = [...new Set(data.outside.map((o) => o.group))];
+  const held = data.outside.filter((o) => o.group === groups[0]);
+  const model = held.find((o) => o.model)?.model;
   return (
     <section className="panel wide hw-results">
       <div className="panel-header"><div><h2>What the tests found</h2><p>Read from backend/evaluation/results; docs/vector-and-rag.md explains every number and its limits.</p></div></div>
+      {held.length > 0 && (
+        <div className="hw-final">
+          <div className="hw-final-head">
+            <span className="eyebrow">The final test</span>
+            <h3>{groups[0]}</h3>
+            <p className="hw-note">{model ? `The same language model (${model}) in every row that uses one. ` : ''}Alone, it answers from memory; in the platform it only reads the question, and the database calculates.</p>
+          </div>
+          <div className="hw-final-rows">
+            {held.map((o) => (
+              <div key={o.label} className={`hw-final-row${o.headline ? ' lead' : ''}`}>
+                <span className="hw-final-label">{o.label}</span>
+                <div className="hw-final-bar"><small>Answered right</small><i><em style={{ width: pct(o.correct, o.answerable) }} /></i><b>{o.correct}<small>/{o.answerable}</small></b></div>
+                <div className="hw-final-bar decline"><small>Declined when it should</small><i><em style={{ width: pct(o.declined, o.should_decline) }} /></i><b>{o.declined}<small>/{o.should_decline}</small></b></div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="hw-grid">
         <div>
           <h3>Finding the right documents</h3>
@@ -95,11 +116,22 @@ function Results() {
         </div>
         <div>
           <h3>Answering questions written by others</h3>
-          <p className="hw-note">{data.facts ? `On its own test questions the calculation was right ${data.facts.correct} of ${data.facts.total} times. ` : ''}Questions from the web are much harder.</p>
+          <p className="hw-note">{data.facts ? `On its own test questions the calculation was right ${data.facts.correct} of ${data.facts.total} times. ` : ''}Questions written by others are harder; the third set was used to develop the readers, so its numbers are not a test.</p>
           <div className="answer-table-wrap">
             <table className="answer-table hw-table">
               <thead><tr><th scope="col">Test set and reader</th><th scope="col" className="num">Right</th><th scope="col" className="num">Declined when it should</th></tr></thead>
-              <tbody>{data.outside.map((o) => <tr key={o.label}><td>{o.label}{o.model ? ` (${o.model})` : ''}</td><td className="num">{o.correct}/{o.answerable}<br /><small>{pct(o.correct, o.answerable)}</small></td><td className="num">{o.declined}/{o.should_decline}<br /><small>{pct(o.declined, o.should_decline)}</small></td></tr>)}</tbody>
+              {groups.map((g) => (
+                <tbody key={g}>
+                  <tr className="hw-group"><th scope="rowgroup" colSpan={3}>{g}</th></tr>
+                  {data.outside.filter((o) => o.group === g).map((o) => (
+                    <tr key={o.label} className={o.headline ? 'hw-lead' : undefined}>
+                      <td>{o.label}</td>
+                      <td className="num">{o.correct}/{o.answerable}<br /><small>{pct(o.correct, o.answerable)}</small></td>
+                      <td className="num">{o.should_decline ? <>{o.declined}/{o.should_decline}<br /><small>{pct(o.declined, o.should_decline)}</small></> : <small>none in this set</small>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              ))}
             </table>
           </div>
         </div>
