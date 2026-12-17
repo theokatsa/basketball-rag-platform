@@ -23,8 +23,12 @@ const STEPS: [string, string, string][] = [
 ];
 const TRY = ['Which rookies averaged the most assists?', 'Best three-point shooters at home', 'Who plays like Jalen Brunson?', 'How many 30-point games did Devin Booker have?'];
 const METHODS: [keyof Compared['methods'], string, string][] = [
-  ['keyword', 'Keyword', 'Texts that share the question’s words'], ['vector', 'Vector', 'Texts closest in meaning'], ['hybrid', 'Hybrid', 'Both lists, merged'], ['planned', 'Planned', 'Filters and rankings first, then texts'],
+  ['keyword', 'Keyword', 'Texts that contain the question’s words. Good with names, blind to meaning.'],
+  ['vector', 'Vector', 'Texts closest in meaning, even in other words (“shooters” finds shot locations).'],
+  ['hybrid', 'Hybrid', 'Runs both searches and merges the two lists.'],
+  ['planned', 'Planned', 'Applies the question’s filters and ranking first, then fetches the texts of the players at the top.'],
 ];
+const KIND: Record<string, string> = { player_season: 'season summary', shot_profile: 'where his shots come from', matchups: 'who guarded him', form: 'recent form', pairs: 'two-man pairs', team_season: 'team season', game: 'game report' };
 const pct = (a: number, b: number) => (b ? `${Math.round((100 * a) / b)}%` : '-');
 
 function ReaderCard({ title, reader }: { title: string; reader?: Reader }) {
@@ -53,6 +57,8 @@ function Compare() {
     catch (err) { setError(err instanceof Error ? err.message : 'The comparison failed.'); }
     finally { setBusy(false); }
   };
+  const picked = new Map<string, number>();
+  if (result) for (const docs of Object.values(result.methods)) for (const t of new Set(docs.map((d) => d.title))) picked.set(t, (picked.get(t) ?? 0) + 1);
   return (
     <section className="panel wide hw-compare">
       <div className="panel-header"><div><h2>One question, every method</h2><p>Try it yourself: type a question and see how each reader understands it, and which texts each of the four search methods would find for it. This shows the steps before the answer is written.</p></div></div>
@@ -66,11 +72,16 @@ function Compare() {
       {result && !busy && (
         <>
           <div className="hw-readers"><ReaderCard title="Word-matching reader" reader={result.readers.rules} /><ReaderCard title={`Language model reader${result.readers.llm?.reader_model ? ` (${result.readers.llm.reader_model})` : ''}`} reader={result.readers.llm} /></div>
+          <div className="hw-search-head">
+            <h3>The search step: which texts would each method hand to the writer?</h3>
+            <p className="hw-note">The site holds 9,384 short texts written from the statistics. When a question needs a description (how a player scores, who guards him), the six best texts are given to the language model to write from. Each list shows the six one method picks, best first; the grey line says what kind of text it is. A text marked ● was picked by more than one method.</p>
+            {[result.readers.rules, result.readers.llm].some((r) => r?.provider === 'calculated') && <p className="hw-plain"><b>For this question:</b> the answer above was calculated straight from the box scores, so these texts were not needed. Try “Who plays like Jalen Brunson?” to see search matter.</p>}
+          </div>
           <div className="hw-methods">
             {METHODS.map(([key, name, note]) => (
               <div key={key} className="hw-method">
                 <h3>{name}<small>{note}</small></h3>
-                {result.methods[key].length ? <ol>{result.methods[key].map((d, i) => <li key={`${d.title}-${i}`}><span>{d.title}</span><em>{d.kind.replace(/_/g, ' ')}</em></li>)}</ol> : <p className="status">Nothing found.</p>}
+                {result.methods[key].length ? <ol>{result.methods[key].map((d, i) => <li key={`${d.title}-${i}`}><span>{d.title}{(picked.get(d.title) ?? 0) > 1 && <b className="hw-shared" title="Picked by more than one method"> ●</b>}</span><em>{KIND[d.kind] ?? d.kind.replace(/_/g, ' ')}</em></li>)}</ol> : <p className="status">Nothing found.</p>}
               </div>
             ))}
           </div>
