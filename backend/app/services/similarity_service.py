@@ -232,3 +232,42 @@ def matrix(db, kind: str = "overall") -> tuple[list[int], np.ndarray]:
     """Vectors of every player of the season over his seasons (blended), for scoring many candidates at once."""
     frame = blended(db)
     return list(frame.player_id), np.vstack(frame[kind].to_list())
+
+
+def player_map(db, kind: str = "overall", neighbours_k: int = 6) -> dict:
+    """Every qualified player of the scope's season as a point on a flat map of the style vectors (How it works page).
+
+    The 32-number vectors are flattened to two numbers by principal component analysis: the two directions along which
+    the players differ most. explained says how much of the spread those two directions keep; the rest is lost on the
+    map, so each point also carries its nearest players in the full vectors (the same distance as Similar players)."""
+    if kind not in KINDS:
+        raise ValueError("unknown kind of similarity")
+
+    def load():
+        frame = table(db)
+        frame = frame[frame["qualified"]]
+        if len(frame) < 3:
+            return {"season": scope().season, "kind": kind, "dims": 0, "explained": [], "points": [], "axes": []}
+        v = np.vstack(frame[kind].to_list())
+        centred = v - v.mean(axis=0)
+        _, s, vt = np.linalg.svd(centred, full_matrices=False)
+        xy = centred @ vt[:2].T
+        share = (s ** 2) / (s ** 2).sum()
+        # each axis, read through the features it follows most: correlate the map axis with the player's features
+        x = np.vstack(frame["x"].to_list())
+        axes = []
+        for a in range(2):
+            corr = [float(np.corrcoef(xy[:, a], x[:, j])[0, 1]) if np.std(x[:, j]) > 0 else 0.0 for j in range(x.shape[1])]
+            order = np.argsort(corr)
+            label = lambda j: FEATURES[NAMES[j]][1].replace("Shots: ", "")  # noqa: E731
+            axes.append({"low": [label(j) for j in order[:3]], "high": [label(j) for j in order[::-1][:3]]})
+        d = ((v[:, None, :] - v[None, :, :]) ** 2).sum(axis=2)
+        np.fill_diagonal(d, np.inf)
+        near = np.argsort(d, axis=1)[:, :neighbours_k]
+        ids = [int(i) for i in frame.index]
+        points = [{"id": ids[n], "x": round(float(xy[n, 0]), 4), "y": round(float(xy[n, 1]), 4), "role": role_name(frame["archetype"].iloc[n]),
+                   "near": [ids[j] for j in near[n]]} for n in range(len(ids))]
+        return {"season": scope().season, "kind": kind, "dims": int(v.shape[1]), "explained": [round(float(share[0]), 4), round(float(share[1]), 4)],
+                "points": points, "axes": axes}
+
+    return cached(("player_map", kind, neighbours_k), load)

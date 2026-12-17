@@ -41,6 +41,13 @@ def read_players_directory(
     return get_players_directory(db, season)
 
 
+@router.get("/players/map")
+def read_player_map(kind: Literal["overall", "style"] = "overall", db: Session = Depends(get_db)):
+    """Every qualified player of the season on a flat map of the learned style vectors (PCA), with nearest players."""
+    from app.services.similarity_service import player_map
+    return player_map(db, kind)
+
+
 @router.get("/players/projections")
 def read_projections(view: Literal["next", "check"] = "next"):
     """Next-season projections (per game, with a likely range); see training/train_projections.py.
