@@ -1,5 +1,8 @@
 import { Fragment, useMemo, useState } from 'react';
 import { useApp } from '../AppContext';
+import { teamVars } from '../teamColors';
+import { teamLogo } from '../utils';
+import { Avatar } from './Avatar';
 import { PlayerCell, RowActions } from './Common';
 import { AnswerFeedback } from './Feedback';
 import { CopyIcon } from './Icons';
@@ -84,20 +87,84 @@ const plain = (text: string) => text.replace(/\s?\[\d+(?:\s*,\s*\d+)*\]/g, '').r
 
 const NUMERIC = /^[+-]?[\d.,]+%?$|^\d+-\d+$/;
 
+/** A number in a cell ("33.5", "45.2%", "1,204"), or null. */
+const valueOf = (v: string | number) => (typeof v === 'number' ? v : NUMERIC.test(v) && !/^\d+-\d+$/.test(v) ? Number(v.replace(/[,%+]/g, '')) : null);
+
 function AnswerTable({ table }: { table: Table }) {
   const { players, open } = useApp();
-  const byName = useMemo(() => new Map(players.map((p) => [p.full_name, p.player_id])), [players]);
+  const byName = useMemo(() => new Map(players.map((p) => [p.full_name, p])), [players]);
+  // Teams by full name and by abbreviation, from the players' clubs: a team cell gets its logo and colour.
+  const teams = useMemo(() => {
+    const out = new Map<string, number>();
+    for (const p of players) if (p.club_team_id != null) { if (p.club_full_name) out.set(p.club_full_name, p.club_team_id); if (p.club) out.set(p.club, p.club_team_id); }
+    return out;
+  }, [players]);
   const numeric = table.columns.map((_, j) => table.rows.every((r) => r[j] === '' || typeof r[j] === 'number' || NUMERIC.test(String(r[j]))));
+  const rankCol = table.columns.findIndex((c) => c === '#' || /^rank$/i.test(c));
+  const seasonCol = table.columns.findIndex((c) => /^season$/i.test(c));
+  // The statistic the table is about: its last number column, shown with a bar when the rows are a ranking or seasons.
+  const values = (j: number) => table.rows.map((r) => valueOf(r[j]));
+  const barCol = (() => {
+    if (table.rows.length < 2) return -1;
+    for (let j = table.columns.length - 1; j >= 0; j -= 1) {
+      if (!numeric[j] || j === rankCol || j === seasonCol) continue;
+      const v = values(j);
+      return v.every((x) => x != null && x >= 0) && Math.max(...(v as number[])) > 0 ? j : -1;
+    }
+    return -1;
+  })();
+  const most = barCol >= 0 ? Math.max(...(values(barCol) as number[])) : 0;
+  const leaderboard = rankCol >= 0;
   return (
-    <div className="answer-table-wrap">
+    <div className={`answer-table-wrap${leaderboard ? ' is-ranking' : ''}`}>
       <table className="answer-table">
         <thead><tr>{table.columns.map((c, j) => <th scope="col" key={c} className={numeric[j] ? 'num' : undefined}>{c}</th>)}</tr></thead>
-        <tbody>{table.rows.map((row, i) => (
-          <tr key={i}>{row.map((v, j) => {
-            const id = typeof v === 'string' ? byName.get(v) : undefined;
-            return <td key={j} className={numeric[j] ? 'num' : undefined}>{id != null ? <button type="button" className="player-link table-link" onClick={() => open(id)}>{v}</button> : v}</td>;
-          })}</tr>
-        ))}</tbody>
+        <tbody>{table.rows.map((row, i) => {
+          const player = row.map((v) => (typeof v === 'string' ? byName.get(v) : undefined)).find(Boolean);
+          const teamId = player?.club_team_id ?? row.map((v) => (typeof v === 'string' ? teams.get(v) : undefined)).find((x) => x != null) ?? null;
+          return (
+            <tr key={i} className={teamId != null ? 'has-team' : undefined} style={teamId != null ? teamVars(teamId) : undefined}>{row.map((v, j) => {
+              const cell = typeof v === 'string' ? byName.get(v) : undefined;
+              const team = cell == null && typeof v === 'string' ? teams.get(v) : undefined;
+              if (j === rankCol) {
+                const n = Number(v);
+                return <td key={j} className="rank-cell"><span className={`rank-badge${n >= 1 && n <= 3 ? ` medal-${n}` : ''}`}>{v}</span></td>;
+              }
+              if (j === seasonCol) return <td key={j}><span className="table-season">{v}</span></td>;
+              if (cell) {
+                return (
+                  <td key={j} className="who-cell">
+                    <button type="button" className="table-player" onClick={() => open(cell.player_id)}>
+                      <Avatar name={cell.full_name} nbaPlayerId={cell.nba_player_id} className="table-avatar" />
+                      <span>{v}</span>
+                    </button>
+                  </td>
+                );
+              }
+              if (team != null && !numeric[j] && String(v).length > 3) {  // a team's full name; abbreviations stay plain text
+                const logo = teamLogo(team);
+                return (
+                  <td key={j} className="who-cell">
+                    <span className="table-team">
+                      {logo && <img src={logo} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
+                      <span>{v}</span>
+                    </span>
+                  </td>
+                );
+              }
+              if (j === barCol) {
+                const x = valueOf(v) ?? 0;
+                return (
+                  <td key={j} className="num bar-cell">
+                    <span className="value-bar" aria-hidden="true"><span style={{ width: `${Math.max(4, (x / most) * 100)}%` }} /></span>
+                    <span className="value">{v}</span>
+                  </td>
+                );
+              }
+              return <td key={j} className={numeric[j] ? 'num' : undefined}>{v}</td>;
+            })}</tr>
+          );
+        })}</tbody>
       </table>
     </div>
   );

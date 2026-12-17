@@ -2259,3 +2259,79 @@ main .board-facts { padding: 1.3rem; }
   .comp-list li { grid-template-columns: minmax(0, 1fr) auto auto; }
   .comp-future { grid-column: 1 / -1; }
 }
+
+/* ------------------------------------------------------------------ answer tables (Scout, 2026-12-17)
+   Glassy gradient card; each row tinted with its player's or team's colour; headshots and logos; medals for the
+   top three of a ranking; a bar under the statistic the table is about. */
+.bot-body .answer-table-wrap, .answer-table-wrap {
+  position: relative; margin: .35rem 0 .2rem; border: 1px solid rgba(255, 255, 255, .09); border-radius: 16px; overflow-x: auto;
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgba(255, 106, 19, .13), transparent 55%),
+    radial-gradient(90% 80% at 100% 100%, rgba(144, 133, 233, .10), transparent 60%),
+    linear-gradient(160deg, rgba(255, 255, 255, .05), rgba(255, 255, 255, .015));
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+.answer-table { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.answer-table th {
+  position: sticky; top: 0; z-index: 1; padding: .7rem .85rem .55rem; background: linear-gradient(180deg, rgba(20, 20, 24, .92), rgba(20, 20, 24, .78));
+  backdrop-filter: blur(6px); color: rgba(246, 241, 234, .55); font-size: .7rem; letter-spacing: .09em; border-bottom: 1px solid rgba(255, 106, 19, .35);
+}
+.answer-table tbody td { padding: .55rem .85rem; border-top: 1px solid rgba(255, 255, 255, .05); transition: background .15s ease; vertical-align: middle; }
+.answer-table tbody tr:first-child td { border-top: 0; }
+.answer-table tbody tr { position: relative; }
+.answer-table tbody tr.has-team td:first-child { box-shadow: inset 3px 0 0 var(--team, var(--accent)); }
+/* one gradient across the whole row (a row background, not one per cell) */
+.answer-table tbody tr.has-team { background: linear-gradient(90deg, color-mix(in srgb, var(--team, transparent) 22%, transparent), transparent 55%); }
+.answer-table tbody tr:hover { background: linear-gradient(90deg, color-mix(in srgb, var(--team, var(--accent)) 34%, transparent), rgba(255, 255, 255, .025) 70%); }
+/* the first row of a ranking is the answer: lift it */
+.answer-table-wrap.is-ranking tbody tr:first-child { background: linear-gradient(90deg, rgba(255, 194, 71, .2), color-mix(in srgb, var(--team, var(--accent)) 14%, transparent) 45%, transparent 85%); }
+.answer-table-wrap.is-ranking tbody tr:first-child td { color: var(--ink); font-weight: 700; }
+.answer-table tbody tr:first-child td { color: var(--ink); }
+.answer-table-wrap:not(.is-ranking) tbody tr:first-child td { font-weight: 400; }
+
+.answer-table .rank-cell { width: 2.6rem; }
+.rank-badge {
+  display: inline-grid; place-items: center; min-width: 1.75rem; height: 1.75rem; padding: 0 .35rem; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .1); background: rgba(255, 255, 255, .04); color: var(--muted); font-size: .8rem; font-weight: 700;
+}
+.rank-badge.medal-1 { color: #2a1a00; border-color: transparent; background: linear-gradient(145deg, #ffe08a, #ffc247 55%, #e59a1c); box-shadow: 0 0 14px rgba(255, 194, 71, .45); }
+.rank-badge.medal-2 { color: #1b1d22; border-color: transparent; background: linear-gradient(145deg, #f2f4f7, #c4cad3 60%, #9aa2ad); }
+.rank-badge.medal-3 { color: #2a1406; border-color: transparent; background: linear-gradient(145deg, #f3b98b, #d27b45 60%, #a45726); }
+
+.table-season {
+  display: inline-block; padding: .12rem .55rem; border-radius: 999px; border: 1px solid rgba(144, 133, 233, .35); line-height: 1.35; white-space: nowrap;
+  background: linear-gradient(135deg, rgba(144, 133, 233, .22), rgba(57, 135, 229, .12)); color: #d9d4ff; font-size: .8rem; font-weight: 600;
+}
+
+.answer-table .who-cell { min-width: 11rem; }
+.table-player {
+  display: inline-flex; align-items: center; gap: .6rem; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left;
+}
+.table-player:hover span:last-child, .table-player:focus-visible span:last-child { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
+.table-avatar {
+  display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; overflow: hidden; border-radius: 50%;
+  border: 2px solid var(--team, rgba(255, 255, 255, .2)); background: radial-gradient(circle at 50% 30%, color-mix(in srgb, var(--team, #444) 60%, #fff 0%), #111 80%);
+  color: var(--ink); font-size: .7rem; font-weight: 700;
+}
+.table-avatar > img { width: 100%; height: 100%; object-fit: cover; object-position: center 15%; transform: scale(1.35) translateY(8%); }
+.table-team { display: inline-flex; align-items: center; gap: .55rem; }
+.table-team > img { width: 26px; height: 26px; object-fit: contain; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .5)); }
+
+.answer-table .bar-cell { min-width: 8.5rem; }
+.answer-table .bar-cell .value { position: relative; font-weight: 700; color: var(--ink); }
+.value-bar { display: block; height: 4px; margin: 0 0 .3rem auto; width: 100%; max-width: 7.5rem; border-radius: 4px; background: rgba(255, 255, 255, .06); overflow: hidden; }
+.value-bar > span { display: block; height: 100%; margin-left: auto; border-radius: 4px; background: linear-gradient(90deg, var(--team, var(--accent)), var(--accent-text)); box-shadow: 0 0 8px rgba(255, 106, 19, .45); }
+.answer-table-wrap.is-ranking tbody tr:first-child .value { color: var(--gold); }
+
+@media (max-width: 560px) {
+  .answer-table th, .answer-table tbody td { padding: .5rem .45rem; }
+  .answer-table th { font-size: .62rem; letter-spacing: .05em; white-space: normal; }
+  .table-avatar { width: 26px; height: 26px; }
+  .table-player { gap: .45rem; }
+  .answer-table .who-cell { min-width: 0; white-space: normal; line-height: 1.2; }
+  .answer-table .rank-cell { width: 2rem; }
+  .rank-badge { min-width: 1.5rem; height: 1.5rem; font-size: .72rem; }
+  .answer-table .bar-cell { min-width: 4.2rem; }
+  .value-bar { max-width: 4rem; }
+  .table-season { padding: .1rem .4rem; font-size: .72rem; }
+}

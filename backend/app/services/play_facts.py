@@ -13,10 +13,11 @@ score before and after, so each one can be checked against the game page's play-
 from __future__ import annotations
 
 import re
+from contextvars import ContextVar
 
 import pandas as pd
 
-from app.core.scope import scope
+from app.core.scope import KINDS, scope
 from app.services import league_data as data, plays
 from app.services.query_planner import has
 from app.services.question_reader import LEAST, Fact, Query, describe_plan, ids_of, slice_games, where_words
@@ -28,6 +29,8 @@ SHOT_TOPICS = {
     "tying": r"(?:game[- ])?tying (?:shots?|baskets?|buckets?|threes?|3s?|jumpers?|layups?|dunks?|free throws?)|tied (?:it|the game) (?:up )?(?:with|on)|(?:sent|send|sends|forced?|forces|forcing) (?:it |the game )?(?:in)?to (?:overtime|ot)|forced? (?:an )?(?:overtime|ot)",
     "last_shot": r"(?:last|final) (?:shots?|baskets?|buckets?|field goals?|looks?|attempts?)(?! of the (?:season|year))|took the (?:last|final) shot",
     "longest": r"longest (?:made )?(?:shots?|threes?|3s?|baskets?|field goals?|jumpers?|buckets?)|deepest (?:shots?|threes?|3s?)|half[- ]?court(?: shots?| heaves?| threes?| buzzer[- ]?beaters?)?|heaves?|from (?:the )?logo|logo (?:shots?|threes?)",
+    "late": (r"closest to the (?:final |end of the |game[- ]ending )?(?:buzzer|horn|end of (?:the )?(?:game|quarter|regulation))|(?:latest|last[- ]second|final[- ]seconds?) (?:made )?(?:shots?|baskets?|buckets?|threes?|3s?|makes?|field goals?|jumpers?)"
+             r"|(?:least|fewest seconds|less) time (?:left|remaining|on the clock)|clutchest (?:shots?|baskets?|buckets?|threes?|3s?|makes?|jumpers?|plays?)|latest in the (?:game|quarter)"),
     "and_one": r"and[- ]?ones?|and[- ]1s?|(?:three|four|3|4)[- ]point plays?",
     "first": r"first (?:basket|bucket|points?|field goal|shot made|score)s? of (?:the|a|each|every|their) (?:game|season|night|nba season|regular season)|opening (?:basket|bucket)s?|scored (?:the )?first (?:basket|points?)",
 }
@@ -55,6 +58,7 @@ DEFINITIONS = {
     "forced_ot": "These shots tied the game in the last seconds and sent it to overtime.",
     "last_shot": "The last field goal attempt of the game, made or missed.",
     "longest": "Distances as NBA.com's play-by-play gives them, in feet from the basket.",
+    "late": "Made field goals ranked by the time left on the clock when they went in (0.0 seconds is at the buzzer); at the same time, shots that put the team ahead or level come first, then the earlier date.",
     "and_one": "An and-one here is a made field goal followed by one free throw of the same player at the same moment (a three-point play, or a four-point play after a three).",
     "first": "The first made field goal of the game.",
     "technical": "Technical fouls called on players in the game (the kind that counts toward a suspension); team, coach, delay-of-game and flopping technicals are left out, and one the league rescinded later is still counted.",
@@ -68,6 +72,35 @@ DEFINITIONS = {
     "overtimes": "Games that needed more than one overtime.",
 }
 SOURCE = "Counted from NBA.com's play-by-play."
+
+# Several seasons at once ("the 5 longest shots in all the seasons you have"): answer_across sets them, and every
+# answer below then counts the plays of those seasons together; otherwise the plays of the one season in scope.
+_span: ContextVar[tuple[tuple[str, ...], str] | None] = ContextVar("play_span", default=None)
+_KIND_PLURAL = {"regular": "regular seasons", "playoffs": "playoffs", "playin": "play-in tournaments"}
+
+
+def _label() -> str:
+    """The games counted, in words: "2024-25", "2024-25 playoffs", or "the 2023-24 to 2025-26 regular seasons"."""
+    span = _span.get()
+    if not span:
+        return scope().label
+    seasons, kind = span
+    return f"the {seasons[0]} {_KIND_PLURAL[kind]}" if len(seasons) == 1 else f"the {seasons[0]} to {seasons[-1]} {_KIND_PLURAL[kind]}"
+
+
+def answer_across(db, q: Query, seasons: list[str], kind: str = "regular") -> Fact | None:
+    """A play question over several seasons together, from each season's play-by-play index."""
+    held = tuple(x for x in sorted(seasons) if plays.available(x))
+    if not held:
+        return None
+    token = _span.set((held, kind))
+    try:
+        fact = answer(db, q)
+    finally:
+        _span.reset(token)
+    if fact is not None:
+        fact.plan = [f"Seasons: {held[0]} to {held[-1]} ({KINDS[kind].lower()})" if len(held) > 1 else f"Seasons: {held[0]}"] + list(fact.plan or [])
+    return fact
 
 
 def count_of(n: int, name: str) -> str:
@@ -99,6 +132,16 @@ def _window(low: str, default: float) -> tuple[float, str]:
     return default, f"{int(default)} seconds"
 
 
+_NUMBER_WORDS = {"three": 3, "five": 5, "ten": 10, "seven": 7, "four": 4, "six": 6, "eight": 8, "two": 2, "twenty": 20, "fifteen": 15}
+
+
+def _how_many(low: str, default: int) -> int:
+    """"the 5 latest shots", "top ten": how many to list (at most 25)."""
+    if m := re.search(r"\b(?:top|the|name|list|show|give me)\s+(\d{1,2}|" + "|".join(_NUMBER_WORDS) + r")\b(?! seasons?| games?| quarters?| seconds?| minutes?)", low):
+        return min(int(m[1]) if m[1].isdigit() else _NUMBER_WORDS[m[1]], 25)
+    return default
+
+
 def _period_filter(low: str, rows: pd.DataFrame) -> tuple[pd.DataFrame, str]:
     if m := re.search(r"\b(first|1st|second|2nd|third|3rd|fourth|4th)[- ](?:quarter|period)\b", low, re.I):
         n = {"first": 1, "1st": 1, "second": 2, "2nd": 2, "third": 3, "3rd": 3, "fourth": 4, "4th": 4}[m[1].lower()]
@@ -113,10 +156,11 @@ def _period_filter(low: str, rows: pd.DataFrame) -> tuple[pd.DataFrame, str]:
 
 
 def _frames(db) -> tuple[pd.DataFrame, pd.DataFrame]:
-    s = scope()
-    rows, flow = plays.plays(s.season), plays.games(s.season)
-    rows = rows[rows["kind"] == s.kind].assign(game_date=lambda f: f["date"])
-    flow = flow[flow["kind"] == s.kind].assign(game_date=lambda f: f["date"])
+    seasons, kind = _span.get() or ((scope().season,), scope().kind)
+    rows = pd.concat([plays.plays(x) for x in seasons], ignore_index=True) if len(seasons) > 1 else plays.plays(seasons[0])
+    flow = pd.concat([plays.games(x) for x in seasons], ignore_index=True) if len(seasons) > 1 else plays.games(seasons[0])
+    rows = rows[rows["kind"] == kind].assign(game_date=lambda f: f["date"])
+    flow = flow[flow["kind"] == kind].assign(game_date=lambda f: f["date"])
     return rows, flow
 
 
@@ -180,7 +224,7 @@ def answer(db, q: Query) -> Fact | None:
     found = topics(low)
     if not found:
         return None
-    if not plays.available(scope().season):
+    if _span.get() is None and not plays.available(scope().season):
         return Fact("Plays", f"The play-by-play index for {scope().season} is not built yet (scripts/build_plays.py).", "", plan=describe_plan(q, "Single plays"))
     rows, flow = _frames(db)
     shot = [t for t in found if t in SHOT_TOPICS]
@@ -245,6 +289,17 @@ def _shots(db, q: Query, found: list[str], rows: pd.DataFrame, flow: pd.DataFram
             else:
                 title.append("longest shots")
             keep = keep.sort_values(["distance", "date"], ascending=[False, True])
+        elif topic == "late":
+            keep = keep[keep.made]
+            if not period_words:  # "the final buzzer": the end of the game, the fourth quarter or the last overtime
+                keep = keep[keep.period == keep.last_period]
+                period_words = " to end the game"
+            if has(r"clutch", low):  # the NBA's clutch: within five points, here the score just before the shot
+                keep = keep[(keep.own_before - keep.opp_before).abs() <= 5]
+                notes.append("Clutch here: the score was within five points just before the shot.")
+            decisive = keep.for_good | keep.forced_ot | keep.go_ahead | keep.tying
+            keep = keep.assign(_minor=~decisive).sort_values(["seconds", "_minor", "date"]).drop(columns="_minor")
+            title.append("shots closest to the buzzer")
         elif topic == "and_one":
             keep = keep[keep.and_one]
             if has(r"four[- ]point plays?|4[- ]point plays?", low):
@@ -258,7 +313,7 @@ def _shots(db, q: Query, found: list[str], rows: pd.DataFrame, flow: pd.DataFram
         notes.insert(0, DEFINITIONS[topic].replace("{window}", window_words or "24 seconds"))
     if "longest" not in found and "last_shot" not in found:
         keep = keep[keep.made]
-    keep = keep.sort_values(["date", "start", "game_id", "n"]) if "longest" not in found else keep
+    keep = keep.sort_values(["date", "start", "game_id", "n"]) if "longest" not in found and "late" not in found else keep
     name = " and ".join(dict.fromkeys(title)) or "plays"
     where = where_words(q) + period_words
     plan = describe_plan(q, f"Plays: {name}{period_words}", "From the play-by-play of every game")
@@ -266,7 +321,18 @@ def _shots(db, q: Query, found: list[str], rows: pd.DataFrame, flow: pd.DataFram
     if "first" in found and has(r"of the (?:[\w-]+ )*(?:season|finals|playoffs|play-?in|series|round|conference finals)|opening night|season opener", q.text) and len(keep):
         first_day = keep[keep.date == keep.date.min()]  # the first game of that stretch; on a day of several, the first to tip off
         keep = first_day.sort_values(["start", "game_id", "n"]).head(1) if first_day["start"].notna().any() else first_day.head(1)
-        return _list(keep, lines, f"The first basket{where} of {scope().label}", q, detail + " The first game is the one that tipped off first.", plan, single=True)
+        return _list(keep, lines, f"The first basket{where} of {_label()}", q, detail + " The first game is the one that tipped off first.", plan, single=True)
+    if "late" in found and len(keep) and not has(r"how many|number of", low):
+        top = keep.head(_how_many(low, 5))
+        at_zero = keep[keep.seconds <= 0]
+        if len(at_zero) > len(top):  # more shots went in as time expired than are listed: they are all equally close
+            won = at_zero.for_good | at_zero.forced_ot | at_zero.go_ahead | at_zero.tying
+            answer = (f"{len(at_zero)} made shots went in as time expired{period_words} in {_label()}; {int(won.sum())} of them put the team ahead or level. "
+                      f"Those that did come first, by date: ")
+        else:
+            answer = f"Closest to the buzzer{period_words}: "
+        answer += "; ".join(f"{n}. {lines.play(r)}" for n, r in enumerate(top.itertuples(), 1)) + "."
+        return _list(top, lines, f"Shots closest to the buzzer{where}", q, detail, plan, lead_text=answer)
     if "longest" in found and len(keep) and not has(r"how many|half[- ]?court|heaves?|logo", low):
         top = keep.head(5)
         answer = "The longest: " + lines.play(next(top.itertuples())) + "." + (" Next: " + "; ".join(
@@ -275,14 +341,14 @@ def _shots(db, q: Query, found: list[str], rows: pd.DataFrame, flow: pd.DataFram
     if found == ["buzzer"] and not (q.players or q.teams or q.roster or q.opponents or period_words) and not has(r"\bmost\b|how many|number of|leaders?|which teams?", low):
         decisive = keep[(keep.for_good & (keep.period == keep.last_period)) | keep.forced_ot]
         counts = keep.groupby("player_id").size().sort_values(ascending=False).head(6)
-        answer = (f"There were {len(keep)} buzzer-beaters in {scope().label}{where} (counting the end of every quarter); {len(decisive)} of them won a game or forced overtime: "
+        answer = (f"There were {len(keep)} buzzer-beaters in {_label()}{where} (counting the end of every quarter); {len(decisive)} of them won a game or forced overtime: "
                   + "; ".join(lines.play(r) for r in decisive.head(8).itertuples()) + (f"; and {len(decisive) - 8} more" if len(decisive) > 8 else "")
                   + ". Most buzzer-beaters: " + ", ".join(f"{lines.names.get(i, '?')} {v}" for i, v in counts.items()) + ".")
         return _list(decisive if len(decisive) else keep, lines, f"Buzzer-beaters{where}", q, detail, plan, lead_text=answer)
 
     if not len(keep):
         who = " and ".join(p["full_name"] for p in q.players) or " and ".join(t["full_name"] for t in q.teams + q.roster) or "No player"
-        return Fact(f"{name.capitalize()}{where}", f"{who} had no {name}{where} in {scope().label}." if who != "No player" else f"There were no {name}{where} in {scope().label}.", detail, plan=plan)
+        return Fact(f"{name.capitalize()}{where}", f"{who} had no {name}{where} in {_label()}." if who != "No player" else f"There were no {name}{where} in {_label()}.", detail, plan=plan)
     by_team = bool(has(r"which teams?|what teams?|teams? (?:has|had|have|hit|made)|by teams?", low)) and not q.players
     counting = bool(has(r"\bmost\b|how many|number of|count|leaders?|leads?|\btop\b", low)) and "longest" not in found
     if counting and not q.players and len(keep) > 1 and not q.dates:
@@ -291,7 +357,7 @@ def _shots(db, q: Query, found: list[str], rows: pd.DataFrame, flow: pd.DataFram
         label = (lambda i: lines.team(i)) if by_team else (lambda i: lines.names.get(i, "?"))
         top = counts.head(8)
         lead_names = [label(i) for i, v in counts.items() if v == counts.iloc[0]]
-        answer = f"{' and '.join(lead_names)}: {count_of(int(counts.iloc[0]), name)}{where}, the most in {scope().label}. Next: " + ", ".join(f"{label(i)} {v}" for i, v in top.items() if label(i) not in lead_names) + "."
+        answer = f"{' and '.join(lead_names)}: {count_of(int(counts.iloc[0]), name)}{where}, the most in {_label()}. Next: " + ", ".join(f"{label(i)} {v}" for i, v in top.items() if label(i) not in lead_names) + "."
         answer += f" In all {count_of(len(keep), name)}{where}."
         best = keep[keep[key].isin(counts.index[:3])].sort_values(["date", "n"])
         detail = f"{detail} The leaders' {name}: " + "; ".join(lines.play(r) for r in best.head(6).itertuples()) + "."
@@ -300,7 +366,7 @@ def _shots(db, q: Query, found: list[str], rows: pd.DataFrame, flow: pd.DataFram
     title_words = f"{name.capitalize()}{where}"
     if q.players and has(r"how many|number of", low):
         counts = keep.groupby("player_id").size()
-        lead = "; ".join(f"{p['full_name']} had {count_of(int(counts.get(p['player_id'], 0)), name)}{where} in {scope().label}" for p in q.players) + "."
+        lead = "; ".join(f"{p['full_name']} had {count_of(int(counts.get(p['player_id'], 0)), name)}{where} in {_label()}" for p in q.players) + "."
         return _list(keep, lines, title_words, q, detail, plan, lead=lead)
     return _list(keep, lines, title_words, q, detail, plan)
 
@@ -314,7 +380,7 @@ def _list(keep: pd.DataFrame, lines: Lines, title: str, q: Query, detail: str, p
     elif single:
         answer = said[0] + "."
     else:
-        answer = (lead + " " if lead else "") + (f"{len(keep)} in {scope().label}: " if len(keep) > 1 else "") + "; ".join(said) + (f"; and {len(keep) - len(shown)} more" if len(keep) > len(shown) else "") + "."
+        answer = (lead + " " if lead else "") + (f"{len(keep)} in {_label()}: " if len(keep) > 1 else "") + "; ".join(said) + (f"; and {len(keep) - len(shown)} more" if len(keep) > len(shown) else "") + "."
     table = {"columns": ["Date", "Player", "Team", "Opponent", "Period", "Clock", "Score after", "Play"],
              "rows": [[f"{r.date:%Y-%m-%d}", r.name, lines.short(r.team), lines.team(r.opp), PERIOD_NAMES.get(int(r.period), "OT"), f"{r.seconds:.1f}" if r.seconds < 60 else f"{int(r.seconds // 60)}:{int(r.seconds % 60):02d}",
                        f"{int(r.own_after)}-{int(r.opp_after)}" if pd.notna(r.own_after) else "", r.text or lines.shot(r)] for r in keep.head(15).itertuples()]}
@@ -335,25 +401,25 @@ def _fouls(db, q: Query, topic: str, rows: pd.DataFrame, flow: pd.DataFrame) -> 
     if q.players:
         own = frame[frame.player_id.isin(ids_of(q.players))]
         counts = own.groupby("player_id").size()
-        answer = "; ".join(f"{p['full_name']} had {count_of(int(counts.get(p['player_id'], 0)), word)}{where} in {scope().label}" for p in q.players) + "."
+        answer = "; ".join(f"{p['full_name']} had {count_of(int(counts.get(p['player_id'], 0)), word)}{where} in {_label()}" for p in q.players) + "."
         if 0 < len(own) <= 8:
             answer += " " + "; ".join(f"{r.date.day} {r.date:%B %Y} against the {lines.team(r.opp)} ({PERIOD_NAMES.get(int(r.period), 'overtime')})" for r in own.sort_values(["date", "n"]).itertuples()) + "."
         return Fact(f"{word.capitalize()}{where}", answer, detail, f"player:{q.players[0]['player_id']}", ids_of(q.players), plan=plan)
     if not len(frame):
-        return Fact(f"{word.capitalize()}{where}", f"No {word}{where} in {scope().label}.", detail, plan=plan)
+        return Fact(f"{word.capitalize()}{where}", f"No {word}{where} in {_label()}.", detail, plan=plan)
     if not has(r"\bmost\b|how many|number of|leaders?|leads?|\btop\b|fewest|least|which teams?|what teams?", low) and len(frame) <= 20:
         # "Who got ejected in the 2025 playoffs?": each one, with the game
         rows = frame.sort_values(["date", "n"])
         listed = "; ".join(f"{r.name} ({lines.short(r.team)}) against the {lines.team(r.opp)} on {r.date.day} {r.date:%B %Y}, {PERIOD_NAMES.get(int(r.period), 'overtime')}" for r in rows.itertuples())
         table = {"columns": ["Date", "Player", "Team", "Opponent", "Period"], "rows": [[f"{r.date:%Y-%m-%d}", r.name, lines.short(r.team), lines.team(r.opp), PERIOD_NAMES.get(int(r.period), "OT")] for r in rows.itertuples()]}
-        return Fact(f"{word.capitalize()}{where}", f"{count_of(len(rows), word)}{where} in {scope().label}: {listed}.", detail, "league", list(dict.fromkeys(int(i) for i in rows.player_id)), [], table, plan)
+        return Fact(f"{word.capitalize()}{where}", f"{count_of(len(rows), word)}{where} in {_label()}: {listed}.", detail, "league", list(dict.fromkeys(int(i) for i in rows.player_id)), [], table, plan)
     by_team = bool(has(r"which teams?|what teams?|teams? (?:has|had|have|got|with)", low))
     key = "team" if by_team else "player_id"
     counts = frame.groupby(key).size().sort_values(ascending=bool(has(LEAST, low)))
     label = (lambda i: lines.team(i)) if by_team else (lambda i: lines.names.get(i, "?"))
     top = counts.head(10)
     leaders = [label(i) for i, v in counts.items() if v == counts.iloc[0]]
-    answer = f"{' and '.join(leaders)}: {counts.iloc[0]} {word}{where}, the most in {scope().label}. Next: " + ", ".join(f"{label(i)} {v}" for i, v in top.items() if label(i) not in leaders) + f". In all {len(frame)} {word}."
+    answer = f"{' and '.join(leaders)}: {counts.iloc[0]} {word}{where}, the most in {_label()}. Next: " + ", ".join(f"{label(i)} {v}" for i, v in top.items() if label(i) not in leaders) + f". In all {len(frame)} {word}."
     table = {"columns": ["#", "Team" if by_team else "Player", word.capitalize()], "rows": [[k, label(i), int(v)] for k, (i, v) in enumerate(top.items(), 1)]}
     return Fact(f"{word.capitalize()}{where}", answer, detail, "league", [] if by_team else [int(i) for i in top.index], [int(i) for i in top.index] if by_team else [], table, plan)
 
@@ -397,18 +463,18 @@ def _games(db, q: Query, topic: str, rows: pd.DataFrame, flow: pd.DataFrame) -> 
         pool = frame[(frame.periods >= least) & (frame.home if not named else True)]
         pool = pool.sort_values(["periods", "date"], ascending=[False, True])
         if not len(pool):
-            return Fact(f"Games with {least - 4} or more overtimes{where}", f"No game{where} needed {least - 4} or more overtimes in {scope().label}.", detail, plan=plan)
-        answer = f"{len(pool)} {'game' if len(pool) == 1 else 'games'} needed {least - 4} or more overtimes in {scope().label}{where}: " + "; ".join(lines.game(g, f"{int(g.periods) - 4} overtimes") for g in pool.head(10).itertuples()) + "."
+            return Fact(f"Games with {least - 4} or more overtimes{where}", f"No game{where} needed {least - 4} or more overtimes in {_label()}.", detail, plan=plan)
+        answer = f"{len(pool)} {'game' if len(pool) == 1 else 'games'} needed {least - 4} or more overtimes in {_label()}{where}: " + "; ".join(lines.game(g, f"{int(g.periods) - 4} overtimes") for g in pool.head(10).itertuples()) + "."
         return Fact(f"Games with {least - 4} or more overtimes", answer[0].upper() + answer[1:], detail, "league", [], list(dict.fromkeys(int(t) for t in pool.team.head(10))), None, plan)
     if not len(pool):
-        return Fact(label.capitalize(), f"No such game{where} in {scope().label}.", detail, plan=plan)
+        return Fact(label.capitalize(), f"No such game{where} in {_label()}.", detail, plan=plan)
     count_words = (bool(has(r"how many|number of|\bmost\b.*\b(?:comebacks?|wins?|games?|leads?)\b|which teams? (?:had|has|have|blew) the most", low)) or bool(threshold_value and has(r"\bany\b|\bever\b", low))) and topic in ("comeback", "blown")
     if count_words and not q.dates:
         least = threshold_value or 10
         hits = pool[pool[column] >= least]
         counts = hits.groupby("team").size().sort_values(ascending=False)
         if named:
-            answer = "; ".join(f"The {lines.team(t)} {'won' if topic == 'comeback' else 'lost'} {count_of(int(counts.get(t, 0)), 'games')}{where} after {'trailing' if topic == 'comeback' else 'leading'} by {least} or more points" for t in named) + f" in {scope().label}."
+            answer = "; ".join(f"The {lines.team(t)} {'won' if topic == 'comeback' else 'lost'} {count_of(int(counts.get(t, 0)), 'games')}{where} after {'trailing' if topic == 'comeback' else 'leading'} by {least} or more points" for t in named) + f" in {_label()}."
             own = hits.sort_values(column, ascending=False).head(5)
             if len(own):
                 answer += " Biggest: " + "; ".join(lines.game(g, f"{label} {int(getattr(g, column))}") for g in own.itertuples()) + "."
@@ -417,7 +483,7 @@ def _games(db, q: Query, topic: str, rows: pd.DataFrame, flow: pd.DataFrame) -> 
                 answer += "".join(f" The biggest was {int(getattr(g, column))}: {lines.game(g)}." for g in near.itertuples())
             return Fact(f"{label.capitalize()} of {least}+", answer, detail, f"team:{named[0]}", [], named, None, plan)
         top = counts.head(8)
-        answer = f"The {lines.team(top.index[0])}: {top.iloc[0]} {'wins after trailing' if topic == 'comeback' else 'losses after leading'} by {least} or more points{where}, the most in {scope().label}. Next: " + ", ".join(f"{lines.team(t)} {v}" for t, v in top.iloc[1:].items()) + "."
+        answer = f"The {lines.team(top.index[0])}: {top.iloc[0]} {'wins after trailing' if topic == 'comeback' else 'losses after leading'} by {least} or more points{where}, the most in {_label()}. Next: " + ", ".join(f"{lines.team(t)} {v}" for t, v in top.iloc[1:].items()) + "."
         table = {"columns": ["#", "Team", "Games"], "rows": [[k, lines.team(t), int(v)] for k, (t, v) in enumerate(top.items(), 1)]}
         return Fact(f"{label.capitalize()} of {least}+", answer, detail, "league", [], [int(t) for t in top.index], table, plan)
     low_first = bool(has(LEAST, low)) and topic in ("lead_changes",)
@@ -426,7 +492,7 @@ def _games(db, q: Query, topic: str, rows: pd.DataFrame, flow: pd.DataFrame) -> 
     first = top.iloc[0]
     tied = ordered[ordered[column] == first[column]]
     lead = "; ".join(lines.game(g, f"{label} {int(getattr(g, column))}") for g in tied.head(4).itertuples())
-    answer = f"{lead[0].upper() + lead[1:]}, the {'fewest' if low_first else 'most' if topic in ('lead_changes',) else 'biggest'}{where} in {scope().label}."
+    answer = f"{lead[0].upper() + lead[1:]}, the {'fewest' if low_first else 'most' if topic in ('lead_changes',) else 'biggest'}{where} in {_label()}."
     rest = [g for g in top.itertuples() if g.Index not in tied.index]
     if rest:
         answer += " Next: " + "; ".join(lines.game(g, f"{int(getattr(g, column))}") for g in rest) + "."

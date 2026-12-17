@@ -363,9 +363,10 @@ _RULES_FIRST = re.compile(
 
 
 def rules_first(english: str) -> bool:
-    """Live site: questions the structured query (StatQuery) has no field for go straight to the word-matching reader,
-    even when the language model is there: single plays and the flow of games, stretches of the season, rest, situations
-    in games, the opponents' strength, a teammate in or out, player streaks, the last time something happened."""
+    """Live site: questions the structured query (StatQuery) has no field for: single plays and the flow of games, stretches
+    of the season, rest, situations in games, the opponents' strength, a teammate in or out, player streaks, the last time
+    something happened. The language model still reads them (names, follow-ups, the season, whether to decline), but the
+    answer is counted by the word-matching side, which holds those conditions; a StatQuery would quietly drop them."""
     from app.services import play_facts
     if len(chat_seasons()[0]) < 2:
         return False
@@ -386,6 +387,8 @@ def _across(s: StatQuery) -> bool:
 _ACROSS_WORDS = re.compile(
     r"\b(?:each|every|all(?: the| three| of the)|last (?:two|three|\d+)|past (?:two|three|\d+)|previous (?:two|three|\d+)) seasons?\b|season by season|year by year"
     r"|over the (?:years|seasons)|through the years|over time|year[- ]over[- ]year|\bsince 20\d\d\b|\bimprov\w+|\bcareer\b|compared? (?:to|with) last season|from last season|(?:went|gone|go) (?:up|down)", re.I)
+# Single plays over every season held: "the 5 longest shots in all the seasons you have" (play_facts.answer_across).
+_ALL_SEASONS = re.compile(r"\ball seasons\b|\bacross (?:all |the |every )*seasons\b|\bover all (?:the )?seasons\b|\bin all (?:the |your )?(?:seasons|data)\b|\bevery season (?:you have|in (?:the|your) data)", re.I)
 _ROSTER_WORDS = re.compile(
     r"team-?mates?|play(?:ed|s)? (?:together|alongside)|play(?:ed|s)? with each other|which teams|what teams|teams (?:has|have|did) .{0,40}play"
     r"|(?:was|were|got|been) traded|changed teams", re.I)
@@ -448,6 +451,15 @@ def _season_in_words(db, english: str):
                          measure={"stat": "points"}, operation="rank", order="lowest" if lowest else "highest", limit=1, part="any_quarter")
     if (compared := season_compare.read(db, english)) is not None:  # one player's or team's seasons side by side
         return compared
+    if (_ACROSS_WORDS.search(english) or _ALL_SEASONS.search(english)) and not re.search(r"\bcareers?\b|all[- ]time|in history", english, re.I):
+        from app.services import play_facts
+        if play_facts.topics(english.lower()):  # buzzer-beaters, longest shots, comebacks...: the plays of every season held, together
+            from app.services.question_reader import parse
+            held = sorted(seasons)
+            many = re.search(r"(?:last|past|previous) (two|three|\d) seasons", english, re.I)
+            chosen = held[-({"two": 2, "three": 3}.get(many[1].lower()) or int(many[1])):] if many else held
+            if (fact := play_facts.answer_across(db, parse(english, db), chosen, _kind_in_words(english))) is not None:
+                return fact
     if _ACROSS_WORDS.search(english):
         if re.search(r"\bcareers?\b|all[- ]time|\bever\b|in history", english, re.I):
             return declined_text("other_season_or_career")
@@ -480,7 +492,7 @@ def _kind_in_words(english: str) -> str:
     "Against playoff teams" and "the playoff race" are regular-season games."""
     english = re.sub(r"\b(?:against|vs\.?|versus|facing|over|beating)\s+(?:the\s+)?(?:playoff teams|teams that made the playoffs|postseason teams)\b"
                      r"|\bplayoff (?:spots?|race|picture|seeding|berths?|contenders?|positions?|hopes|chances)\b|\bplayoff[- ]bound\b", " ", english, flags=re.I)
-    if re.search(r"playoffs?|post-?season|\bfinals?\b|\bchampionships?\b|\bchampions?\b|\b(?:nba )?title\b|\b(?:first|second) round\b(?! picks?)|conference (?:semi-?)?finals?", english, re.I) \
+    if re.search(r"playoffs?|post-?season|\bfinals\b|\bnba final\b|\bchampionships?\b|\bchampions?\b|\b(?:nba )?title\b|\b(?:first|second) round\b(?! picks?)|conference (?:semi-?)?finals?", english, re.I) \
             and not re.search(r"\b(?:scoring|rebounding|assists?|steals?|blocks?|three[- ]point) (?:title|champion)|\bcup\b", english, re.I):
         return "playoffs"
     return "playin" if re.search(r"play-?in\b", english, re.I) else "regular"
@@ -588,7 +600,7 @@ def _answer_question(db: Session, question: str, season: str | None, limit: int,
     model_paused = reader is None and default_reader() == "llm" and not llm_reader.available()
     if model_paused and reader != "rules-after-llm":
         _step("Read by the word-matching reader", ["The language model has no credit or has reached its limit right now, so it is not asked; the rules read the question and the database calculates the answer."])
-    if (reader or default_reader()) == "llm" and (season is None or season == season_name(db)) and not (reader is None and rules_first(resolved)) and not model_paused:
+    if (reader or default_reader()) == "llm" and (season is None or season == season_name(db)) and not model_paused:  # every question is read by the model (2026-12-17)
         _step(f"Asking {llm_reader.READER_MODEL} to turn it into a database query", ["It fills in a structured query and never writes a number: the database calculates them."])
         reading = llm_reader.read(resolved, earlier, [to_english(h) for h in (history or [])], before)
         if reading.query is None:
@@ -601,6 +613,12 @@ def _answer_question(db: Session, question: str, season: str | None, limit: int,
         if reading.query is not None and not reading.query.answerable and reading.query.topic == "opinion" and reading.query.reason in (None, "not_a_statistic", "other"):
             # The model called it a judgement and declined it anyway; judgements are answered with the numbers (reader-4).
             reading.query = reading.query.model_copy(update={"answerable": True, "reason": None})
+        if reading.query is not None and not reading.query.answerable and reader is None and rules_first(resolved) \
+                and reading.query.reason in (None, "not_recorded", "not_a_statistic", "other"):
+            # The model called a play, a stretch or a streak "not recorded" though the prompt says the play-by-play holds it:
+            # the word-matching side counts it (seasons, careers and the rest it declines on its own).
+            _step("The play-by-play and the game logs hold this, so they answer it", [f"The model declined it ({reading.query.reason or 'no reason'}), but this kind of question is counted from the plays and the games."])
+            reading.query = reading.query.model_copy(update={"answerable": True, "reason": None, "topic": "other"})
         if reading.query is not None and not reading.query.answerable:
             return _declined(declined_text(reading.query.reason), reading.query.restated or question, "llm", reading.query.model_dump(), "", reading)
         if reading.query is not None:
@@ -610,7 +628,7 @@ def _answer_question(db: Session, question: str, season: str | None, limit: int,
             if target != scope():  # another season or kind of games: everything below is counted there
                 with use_scope(target):
                     return _answer_question(db, question, None, limit, previous, None, "rules-after-llm", history, reading=reading)
-        if reading.query is not None and reading.query.topic != "other":
+        if reading.query is not None and reading.query.topic != "other" and not (reader is None and rules_first(resolved)):
             try:
                 return _from_query(db, reading.query, question, season, limit, "llm", reading)
             except QueryError as error:
@@ -621,14 +639,14 @@ def _answer_question(db: Session, question: str, season: str | None, limit: int,
             note = f"The language model did not read the question ({reading.error}), so the rule reader did."
     elif reader == "rules-after-llm" and given is not None:  # back here inside the season the model named
         reading = given
-        if reading.query.topic != "other":
+        if reading.query.topic != "other" and not rules_first(resolved):
             try:
                 return _from_query(db, reading.query, question, None, limit, "llm", reading)
             except QueryError as error:
                 if error.unknown_name or _rules_miss_the_part(reading.query):
                     return _declined(f"{error} ({scope().label})", reading.query.restated or question, "llm", reading.query.model_dump(), "", reading)
                 note = f"Calculated by the rule reader: {error}"
-    if len(chat_seasons()[0]) > 1 and reader != "rules-after-llm" and (reading is None or reading.query is None):
+    if len(chat_seasons()[0]) > 1 and reader != "rules-after-llm" and (reading is None or reading.query is None or reading.query.topic == "other" or rules_first(resolved)):
         found = _season_in_words(db, resolved)
         if isinstance(found, str):
             return _declined(found, resolved, "rules", None, note)
@@ -642,11 +660,11 @@ def _answer_question(db: Session, question: str, season: str | None, limit: int,
             except QueryError as error:
                 return _declined(str(error), resolved, "rules", None, note)
         if isinstance(found, Fact):  # seasons compared side by side (season_compare.py)
-            _step("Calculating each season from its box scores", found.plan)
+            _step("Counting the plays of every season together" if found.plan[0].startswith("Seasons: ") else "Calculating each season from its box scores", found.plan)
             result = _answer(db, resolved, season, limit, question, fact=found, started=time.perf_counter())
             # The badge names every season compared; the season a follow-up stays in is unchanged.
-            result["season"] = {**result["season"], "label": found.plan[0].removeprefix("Seasons compared: ")}
-            signals = {"reader": "rules", "calculated": True, "agree": None, "fallback": reading is not None, "conditions": 0, "topic": "compare"}
+            result["season"] = {**result["season"], "label": found.plan[0].removeprefix("Seasons compared: ").removeprefix("Seasons: ")}
+            signals = {"reader": "rules", "calculated": True, "agree": None, "fallback": _fell_back(reading), "conditions": 0, "topic": "compare"}
             return result | {"understood": resolved, "reader": "rules", "reader_note": note, **_reading_info(reading), "signals": signals,
                              "confidence": confidence(signals, result["provider"])}
         if isinstance(found, Scope):
@@ -659,8 +677,17 @@ def _answer_question(db: Session, question: str, season: str | None, limit: int,
         if _find_fact(db, understood, season) is None and _find_fact(db, reading.query.restated, season) is not None:
             understood = reading.query.restated
     result = _answer(db, understood, season, limit, question)
-    signals = {"reader": "rules", "calculated": result.get("intent") == "calculated", "agree": None, "fallback": reading is not None, "conditions": 0, "topic": ""}
+    signals = {"reader": "rules", "calculated": result.get("intent") == "calculated", "agree": None, "fallback": _fell_back(reading), "conditions": 0, "topic": ""}
     return result | {"understood": understood, "reader": "rules", "reader_note": note, **_reading_info(reading), "signals": signals, "confidence": confidence(signals, result["provider"])}
+
+
+def _fell_back(reading) -> bool:
+    """Whether the word-matching reader answered because the model could not. On the live site a reading the model made
+    and handed over (topic other, or a condition only the rules hold: rules_first) is not a fallback; the single-season
+    evaluations keep the old signal, so their confidence is unchanged."""
+    if reading is None:
+        return False
+    return reading.query is None or len(chat_seasons()[0]) < 2
 
 
 def _season_info() -> dict:
