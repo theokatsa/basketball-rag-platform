@@ -315,7 +315,7 @@ def earlier_line(db, s: StatQuery, fact: Fact) -> str:
 # "The most minutes in a season", "highest win percentage in a single season": no season named, so every season
 # held is a candidate; one season of a player or a team is one row. Read on one season, these questions answered
 # for the current season only, which a hand-scored answer counted as half right.
-ONE_SEASON_WORDS = re.compile(r"\b(?:in|during|for|over|of) (?:a|any|one|a single|any single|any one|one single) season\b|\bsingle[- ]season\b|\bseason records?\b", re.I)
+ONE_SEASON_WORDS = re.compile(r"\b(?:in|during|for|over|of) (?:a|any|one|a single|any single|any one|one single) season\b|\bsingle[- ]season\b|\bseason records?\b|\bseason since\b", re.I)
 
 
 ADDED_UP_WORDS = re.compile(r"\b(?:over|across|in|during) (?:the |these |those |all |his |her |their )?(?:last |past )?(?:\w+ )?seasons\b|\bcareer\b|\bsince\b|\bcombined\b|\bin total\b|\badded up\b", re.I)
@@ -324,7 +324,9 @@ ADDED_UP_WORDS = re.compile(r"\b(?:over|across|in|during) (?:the |these |those |
 # No season named and no word for "now": every season held is searched (the author's rule after the second hand-scored
 # sample, 2026-12-17: "Booker vs the Thunder", "players who shot 50/40/90", "most points by a teenager in a game").
 NOW_WORDS = re.compile(r"\bthis (?:season|year)\b|\bcurrent(?:ly)?\b|\bright now\b|\bso far\b|\blead(?:s|ing)?\b|\bleaders?\b|\btoday\b|\btonight\b"
-                       r"|\blately\b|\brecent(?:ly)?\b|\bthese days\b|\blast \d+ games\b|\bnow\b", re.I)
+                       r"|\blately\b|\brecent(?:ly)?\b|\bthese days\b|\blast \d+ games\b|\bnow\b"
+                       # "which rookie is scoring the most?", "players are averaging 20": the present tense is this season
+                       r"|\b(?:is|are|'s|'re) (?:\w+ )?(?:scoring|averaging|shooting|leading|playing|putting up|dropping)\b", re.I)
 
 
 def _unnamed(s: StatQuery, english: str) -> bool:
@@ -351,8 +353,8 @@ def every_game_wanted(s: StatQuery, english: str) -> bool:
 def best_season(db, s: StatQuery) -> Fact:
     single = qx.counted_games(_one(s))
     seasons = seasons_of(s.model_copy(update={"span": "all", "season": None}))  # "since 2023": the seasons the model named
-    if single.measure is None and single.topic == "season" and single.conditions:  # a list by its conditions: the first one's number
-        c = single.conditions[0]
+    if single.measure is None and single.topic == "season" and single.conditions:  # a list by its conditions: the first statistic's number
+        c = next((c for c in single.conditions if c.stat not in qx.ATTRIBUTES), single.conditions[0])  # points, not the age
         single = single.model_copy(update={"measure": Measure(stat=c.stat, basis="per_game" if c.basis == "in_game" else c.basis)})
     entity, key = single.entity, ("player_id" if single.entity == "player" else "team")
     parts, label, show, notes, plan = [], None, None, [], []
@@ -394,6 +396,8 @@ def best_season(db, s: StatQuery) -> Fact:
                                      "club": [teams.get(first.loc[i, "team"], "") if entity == "player" and "team" in first else "" for i in counts.index], "minutes": 0})
             parts.append(part.assign(season=season, id=part.index))
     words = _words(seasons, s.season_type)
+    if single.topic == "season" and label and (where := " ".join(qx._slice(db, single).scope)):
+        label = f"{label} {where}"  # "win percentage on the road": the slice was counted, now it is said (a diagnostic question, 2026-12-17)
     conditions = " and ".join(qx._condition_words(c, entity) for c in single.conditions)
     if not parts:
         if single.operation in ("list", "count") and conditions:
@@ -411,7 +415,9 @@ def best_season(db, s: StatQuery) -> Fact:
                         plan=[f"Seasons: {words}, each season on its own"])
         raise QueryError(f"Nothing matches in any season from {words}.")
     every = pd.concat(parts, ignore_index=True).dropna(subset=["value"])
-    every = every.sort_values(["value", "minutes"], ascending=[single.order != "highest", False]).reset_index(drop=True)
+    every = every.sort_values(["value", "minutes", "season"], ascending=[single.order != "highest", False, False]).reset_index(drop=True)
+    if single.measure is not None and single.measure.stat in qx.ATTRIBUTES:  # height, age: a player once, not once a season
+        every = every.sort_values(["value", "season"], ascending=[single.order != "highest", False]).drop_duplicates("id").reset_index(drop=True)  # his latest season
     if single.operation in ("list", "count"):
         who = lambda r: f"{r['name']} ({r['season']}{', ' + r['club'] if r['club'] else ''})"  # noqa: E731
         listed = every.head(qx.LISTED)
@@ -424,7 +430,7 @@ def best_season(db, s: StatQuery) -> Fact:
         return Fact(f"Seasons with {conditions}, {words}", answer, detail, "league", [i for i, _ in pairs] if entity == "player" else [], [i for i, _ in pairs] if entity == "team" else [],
                     table, [f"Seasons: {words}, each season of a {'player' if entity == 'player' else 'team'} counted on its own", f"Kept: {conditions}"],
                     id_seasons=[x for _, x in pairs] if entity == "player" else None)
-    side = "most" if single.topic == "game_count" else ("highest" if single.order == "highest" else "lowest")
+    side = ("most" if single.order == "highest" else "fewest") if single.topic == "game_count" else ("highest" if single.order == "highest" else "lowest")
     top = every.iloc[0]
     tied = every[every["value"] == top["value"]]
     who = lambda r: f"{r['name']} ({r['season']}{', ' + r['club'] if r['club'] else ''})"  # noqa: E731
@@ -444,7 +450,7 @@ def best_season(db, s: StatQuery) -> Fact:
     ids = [i for i, _ in pairs]
     detail = ("Qualified in each season: " + ", ".join(notes) + " (NBA.com leaderboard rule).") if notes else ""
     plan = [f"Seasons: {words}, each season of a {'player' if entity == 'player' else 'team'} counted on its own",
-            f"{'Players' if entity == 'player' else 'Teams'} ranked by {label}, best single season first"]
+            f"{'Players' if entity == 'player' else 'Teams'} ranked by {label}, best single season first", *([f"Kept: {conditions}"] if conditions else [])]
     return Fact(f"Best single seasons by {label}, {words}", answer, detail, "league", ids if entity == "player" else [], ids if entity == "team" else [], table, plan,
                 id_seasons=[x for _, x in pairs] if entity == "player" else None)
 
@@ -459,7 +465,8 @@ COUNTED = {"points", "rebounds", "reb", "assists", "ast", "steals", "stl", "bloc
 
 def three_readings_wanted(s: StatQuery, english: str) -> bool:
     return (s.entity == "player" and s.topic == "season" and s.measure is not None and not s.measure.plus and s.measure.divide_by is None
-            and s.measure.stat in COUNTED and not s.conditions and not s.players and s.order == "highest" and not SAID_WHICH.search(english))
+            and s.measure.stat in COUNTED and not s.conditions and not s.players and s.order == "highest" and not SAID_WHICH.search(english)
+            and bool(ONE_SEASON_WORDS.search(english)))  # "most points in a season", not "who is the best passer?"
 
 
 def three_readings(db, s: StatQuery) -> Fact:

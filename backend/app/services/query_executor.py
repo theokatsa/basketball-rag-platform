@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import difflib
 import operator
+import re
 
 import numpy as np
 import pandas as pd
@@ -105,6 +106,9 @@ def _condition_words(c, entity: str) -> str:
         return f"{'a loss' if c.value < 0 else 'a win'} by {abs(c.value):g} or more points"  # not "at most -20 point difference"
     if c.basis == "in_game" and metric.key == "margin" and (c.op in ("<=", "<") and c.value > 0 or c.op in (">=", ">") and c.value < 0):
         return f"a margin of {abs(c.value):g} points or fewer"
+    if metric.key == "age" and c.basis != "in_game":  # not "less than 22 age in the season"
+        return {"<": f"younger than {c.value:g}", "<=": f"aged {c.value:g} or younger", ">": f"older than {c.value:g}",
+                ">=": f"aged {c.value:g} or older", "==": f"aged {c.value:g}"}[c.op]
     if c.basis == "in_game":
         return f"{OP_WORDS[c.op]} {metric.show(c.value) if metric.key == 'height' else f'{c.value:g}'} {_unit(metric)} in the game"
     value = metric.show(c.value) if metric.key in ("height", "weight") else f"{c.value:g}{metric.suffix}"
@@ -205,9 +209,26 @@ def _slice(db, s: StatQuery) -> Query:
         q.scope.append("on " + " and ".join(f"{d.day} {d.strftime('%B %Y')}" for d in q.dates))
     if q.opponents:
         q.scope.append("against the " + " and ".join(t["full_name"] for t in q.opponents))
+    if not scope().regular and s.restated and (rnd := _round_named(s.restated)):  # "the 2025 Finals": the Finals' games, not the whole playoffs
+        q.round = rnd
+        q.scope.append({1: "in the first round", 2: "in the second round", 3: "in the conference finals", 4: "in the Finals"}[rnd])
     if s.part != "game":  # the words go with the slice of games: "4.1 points per game in the fourth quarter"
         q.scope.append(game_parts.words(s.part))
     return q
+
+
+def _round_named(text: str) -> int | None:
+    """The playoff round a question names (game ids carry it: the eighth digit, 4 the Finals)."""
+    low = text.lower()
+    if re.search(r"conference finals?|(?:east|west)(?:ern)? (?:conference )?finals?", low):
+        return 3
+    if re.search(r"\bfinals?\b", low):
+        return 4
+    if re.search(r"conference semi-?finals?|second round", low):
+        return 2
+    if re.search(r"first round", low):
+        return 1
+    return None
 
 
 def _whole_game(s: StatQuery) -> bool:
@@ -419,6 +440,67 @@ def _against_line(db, s: StatQuery, frame: pd.DataFrame, ids: list[int], names: 
     return "".join(out)
 
 
+HOME_AWAY = re.compile(r"\bhome\b.{0,30}\b(?:away|road)\b|\b(?:away|road)\b.{0,30}\bhome\b", re.I)
+
+
+def home_away(db, s: StatQuery) -> Fact | None:
+    """"How does Gilgeous-Alexander play at home versus away?": the model compared nothing and gave his points per game
+    (a diagnostic question, 2026-12-17). His whole line at home and on the road; a team's record and points."""
+    if s.home is not None or not (s.players or s.teams) or not _whole_game(s) or s.topic not in ("season", "game_count"):
+        return None
+    entity = "player" if s.players else "team"
+    s = s.model_copy(update={"entity": entity, "topic": "season", "won": None})
+    found = _subjects(db, s)
+    key = "player_id" if entity == "player" else "nba_team_id"
+    sides = {}
+    for home in (True, False):
+        side = s.model_copy(update={"home": home})
+        q = _slice(db, side)
+        sides[home] = (_season_frame(db, side, q), " ".join(q.scope))
+    pct = lambda r, made, tried: (100 * r[made] / r[tried]) if r[tried] else float("nan")  # noqa: E731
+    out, rows = [], []
+    for p in found:
+        i, n = p[key], p["full_name"]
+        lines = {}
+        for home, (frame, words) in sides.items():
+            if i not in frame.index or not frame.loc[i, "gp"]:
+                continue
+            r, gp = frame.loc[i], int(frame.loc[i, "gp"])
+            if entity == "player":
+                lines[home] = (f"{words}, {gp} games: " + ", ".join(f"{r[k] / gp:.1f} {w}" for k, w in LINE)
+                               + f"; {pct(r, 'fgm', 'fga'):.1f}% from the field, {pct(r, 'tpm', 'tpa'):.1f}% from three", r["points"] / gp)
+            else:
+                lines[home] = (f"{words}: {int(r['won'])}-{gp - int(r['won'])}, {r['points'] / gp:.1f} points scored and {r['a_points'] / gp:.1f} allowed a game", r["points"] / gp)
+        if len(lines) < 2:
+            continue
+        gap = lines[True][1] - lines[False][1]
+        verdict = "about the same" if abs(gap) < 1.5 else f"{abs(gap):.1f} points a game more {'at home' if gap > 0 else 'on the road'}"
+        out.append(f"{n} {lines[True][0]}. {lines[False][0][0].upper()}{lines[False][0][1:]}. Scoring: {verdict}.")
+        rows += [[n, "Home", f"{lines[True][1]:.1f}"], [n, "Road", f"{lines[False][1]:.1f}"]]
+    if not out:
+        return None
+    table = {"columns": ["Player" if entity == "player" else "Team", "Games", "Points per game"], "rows": rows}
+    ids = [p[key] for p in found]
+    return Fact(f"{' and '.join(p['full_name'] for p in found)}: at home and on the road", " ".join(out), "", f"{entity}:{ids[0]}" if len(ids) == 1 else "league",
+                ids if entity == "player" else [], ids if entity == "team" else [], table,
+                [f"{'Players' if entity == 'player' else 'Teams'}: " + ", ".join(p["full_name"] for p in found), "Games: at home, then on the road, side by side"])
+
+
+STAT_HINTS = {"points": r"point|scor|ppg", "rebounds": r"rebound|boards|rpg", "assists": r"assist|dimes|apg|playmak", "steals": r"steal",
+              "blocks": r"block", "turnovers": r"turnover", "minutes": r"minute"}
+
+
+def _stat_named(s: StatQuery) -> bool:
+    """Whether the question named the statistic the model measured. "How did he play against them?" names none, and the
+    model fills one in by habit (points, or points + rebounds + assists: a demo question, 2026-12-17)."""
+    if s.measure is None or not s.restated:
+        return True
+    stats = [s.measure.stat, *s.measure.plus]
+    if s.measure.divide_by:
+        stats.append(s.measure.divide_by)
+    return any(re.search(STAT_HINTS.get(x, re.escape(x.replace("_", " ")[:4])), s.restated, re.I) for x in stats)
+
+
 def _against_seasons(db, s: StatQuery, ids: list[int], names: list[str]) -> str:
     from app.core.scope import chat_seasons, use_scope
     held = [x for x in sorted(chat_seasons()[0]) if x <= scope().season]
@@ -447,13 +529,40 @@ def _against_seasons(db, s: StatQuery, ids: list[int], names: list[str]) -> str:
     return "".join(out)
 
 
+FLIP = {">=": "<=", ">": "<", "<=": ">=", "<": ">"}
+
+
+def signed_margins(s: StatQuery) -> StatQuery:
+    """"Lost the most games by 20 or more points": the model gives a loss (won false, or losses measured) with a margin of
+    +20, but a game's margin is the team's points minus the opponent's, so a loss is negative and nothing matched (a demo
+    question, 2026-12-17). A margin given as a positive number on lost games is the size of the loss: -20, the sign of the
+    comparison turned. A positive margin on wins, or a signed one, is left as it is."""
+    lost = s.won is False or (s.measure is not None and s.measure.stat == "losses")
+    margins = [c for c in s.conditions if c.stat == "margin" and c.basis == "in_game"]
+    if not lost or not margins or any(c.value < 0 for c in margins):
+        return s
+    turned = [c.model_copy(update={"op": FLIP[c.op], "value": -c.value}) if c in margins and c.value > 0 else c for c in s.conditions]
+    # "a loss by 20 or more" already says lost: no "in losses" after it
+    return s.model_copy(update={"conditions": turned, "won": None if s.topic == "game_count" and _margin_says_result(turned) else s.won})
+
+
+def _margin_says_result(conditions) -> bool:
+    """A margin that alone says won or lost: "by 20 or more" (>= 20, <= -20); "by 5 or fewer" (<= 5, >= -5) does not."""
+    return any(c.stat == "margin" and c.basis == "in_game" and (c.op in (">=", ">") and c.value > 0 or c.op in ("<=", "<") and c.value < 0)
+               for c in conditions)
+
+
 def counted_games(s: StatQuery) -> StatQuery:
     """"Most losses by at least 20 points": wins, losses or games under a condition on single games are a count of those
     games. Read as season numbers, the condition was tested on the season's average (no team averages -20), so no team
     qualified (2026-12-17, a hand-scored answer)."""
+    s = signed_margins(s)
+    if s.topic == "season" and s.measure is not None and s.measure.stat in ("wins", "losses") and s.won is not None \
+            and not any(c.basis == "in_game" for c in s.conditions):
+        s = s.model_copy(update={"won": None})  # "how many games have the Celtics won at home?": not "30-0 at home in wins"
     if s.topic == "season" and any(c.basis == "in_game" for c in s.conditions) and (s.measure is None or s.measure.stat in ("wins", "losses", "games")):
         won = False if s.measure is not None and s.measure.stat == "losses" else True if s.measure is not None and s.measure.stat == "wins" else s.won
-        if any(c.stat == "margin" and c.basis == "in_game" for c in s.conditions):
+        if _margin_says_result(s.conditions):
             won = None  # "a loss by 20 or more points" already says it was lost
         return s.model_copy(update={"topic": "game_count", "measure": None, "won": won})
     return s
@@ -521,8 +630,16 @@ def _season(db, s: StatQuery, q: Query, frame: pd.DataFrame | None = None, seaso
                 high = values.idxmax() if s.order == "highest" else values.idxmin()
                 answer += f" {names[ids.index(high)]} is {'higher' if s.order == 'highest' else 'lower'}."
         if entity == "player" and s.opponents and _whole_game(s):  # "Curry vs the Suns": his whole line there, against his season
-            answer += _against_line(db, s, frame, ids, names)
-        table = {"columns": ["Player" if entity == "player" else "Team", measure.label], "rows": [[n, measure.show(values.get(i))] for i, n in zip(ids, names)]}
+            line = _against_line(db, s, frame, ids, names)
+            if line and not _stat_named(s):  # "how did Jokić play against the Lakers?": no number was asked for, the line is the answer
+                answer = line.strip()
+            else:
+                answer += line
+        if entity == "team" and measure.metric.key in ("wins", "losses"):  # the record, as the answer says it (and the earlier seasons' line reads it)
+            table = {"columns": ["Team", "Record"], "rows": [[n, f"{int(frame.loc[i, 'won'])}-{int(frame.loc[i, 'gp'] - frame.loc[i, 'won'])}" if i in frame.index else "no data"]
+                                                         for i, n in zip(ids, names)]}
+        else:
+            table = {"columns": ["Player" if entity == "player" else "Team", measure.label], "rows": [[n, measure.show(values.get(i))] for i, n in zip(ids, names)]}
         return Fact(f"{' and '.join(names)}: {measure.label}{where}", answer, "", f"{entity}:{ids[0]}" if len(ids) == 1 else "league",
                     ids if entity == "player" else [], ids if entity == "team" else [], table, _describe(s, q, [], measure.label, [], names))
 
@@ -682,9 +799,18 @@ def _games(db, s: StatQuery, q: Query, rows: pd.DataFrame | None = None, where_w
     elif ids or s.limit > 1:
         answer = "; ".join(game(i) for i in order.head(max(s.limit, len(ids))).index) + "."
     else:
-        answer = f"{game(head.index[0])}, the {side} in a game{where}" + (f" by {group_words}" if group_words else "") + "."
-        if len(head) > 1:
-            answer += " Next: " + "; ".join(game(i) for i in head.index[1:]) + "."
+        tied = [i for i in head.index if head[i] == head.iloc[0]]
+        if len(tied) > 1:  # "most threes in a game": five games of 12, not "the highest. Next: 12, 12..."
+            more = int((order == head.iloc[0]).sum())
+            answer = (f"{more} games tied for the {side} in a game{where}" + (f" by {group_words}" if group_words else "") + ": "
+                      + "; ".join(game(i) for i in tied) + (f"; and {more - len(tied)} more" if more > len(tied) else "") + ".")
+            rest = [i for i in head.index if i not in tied]
+            if rest:
+                answer += " Next: " + "; ".join(game(i) for i in rest) + "."
+        else:
+            answer = f"{game(head.index[0])}, the {side} in a game{where}" + (f" by {group_words}" if group_words else "") + "."
+            if len(head) > 1:
+                answer += " Next: " + "; ".join(game(i) for i in head.index[1:]) + "."
     answer = answer[0].upper() + answer[1:]
     table = {"columns": ["#", "Player" if entity == "player" else "Team", "Opponent", "Date", measure.label],
              "rows": [[k, rows.loc[i, "full_name"], teams.get(rows.loc[i, "opp"], ""), str(pd.Timestamp(rows.loc[i, "game_date"]).date()), measure.show(v)] for k, (i, v) in enumerate(head.items(), 1)]}

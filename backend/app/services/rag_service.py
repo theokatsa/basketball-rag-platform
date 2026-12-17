@@ -56,6 +56,9 @@ Rules:
 - If the sources do not answer the question, say what is missing in one sentence and stop.
 - Answer first: the name with its number (e.g. "Zach LaVine, 44.6% from three"), the season and team when a source gives them.
 - When a source lists players, teams or games, give the whole list with their numbers, not only how many there are.
+- When a source gives numbers season by season, give every season and the total for all of them, not only the latest.
+- When "How the sources were found" says nearest statistical profiles, the sources after [1] are the players most similar to the
+  one in [1], closest first: name them in that order with a few of their numbers.
 - When only one player or team qualifies, say so plainly ("only Nikola Jokić did it") rather than calling his number an average.
 - When nobody reached the mark and a source names who came closest, say who and with what.
 - Add one short sentence on how it was counted (who qualified, which games), unless that is plain from the answer.
@@ -380,7 +383,8 @@ _RULES_FIRST = re.compile(
     r"|all[- ]star break|trade deadline|opening night|season opener|(?:first|last|final) (?:week|day|night|two weeks|month) of the|back[- ]to[- ]backs?|days? (?:of )?rest|\bb2bs?\b"
     r"|(?:trailing|down|behind|leading|up|ahead|tied) (?:at|going into|entering|after) (?:the )?(?:half|halftime|intermission|three quarters|3 quarters|the fourth)"
     r"|against (?:the )?(?:teams? (?:over|above|under|below|with)|winning teams|losing teams|good teams|bad teams|playoff teams|(?:east|west)(?:ern)?\b)"
-    r"|\bwithout\b|\bwhen \w+(?: \w+)? (?:sits|sat|is out|was out|misses|missed)\b|in a row|consecutive|streak of \d|\blast time\b|\bfirst time\b", re.I)
+    r"|\bwithout\b|\bwhen \w+(?: \w+)? (?:sits|sat|is out|was out|misses|missed)\b|in a row|consecutive|streak of \d|\blast time\b|\bfirst time\b"
+    r"|\b(?:winning|losing|win|losing) streaks?\b|\blongest streaks?\b", re.I)  # team streaks: the model declined them as "other"
 
 
 def rules_first(english: str) -> bool:
@@ -633,6 +637,36 @@ def _answer_question(db: Session, question: str, season: str | None, limit: int,
         named = reading.query.season if reading.query is not None and reading.query.season in chat_seasons()[0] else None
         if reader is None and team_counts.wanted(resolved) and (counted := team_counts.answer(db, resolved, not season_span.NOW_WORDS.search(resolved), named)):
             return _whole_fact(db, counted, resolved, question, season, limit, reading)
+        if reader is None and (reading.query is None or not reading.query.answerable or reading.query.topic == "other") \
+                and (counted_margin := margin_query(resolved)) is not None:
+            # "lost the most games by 20 or more points": the model declined it or handed it on; the words say it all
+            _step("Read from the words: games won or lost by a margin, counted for each team", [f"The language model {'declined it' if reading.query is not None and not reading.query.answerable else 'did not read it as a count of games'}."])
+            kept = reading.query.season if reading.query is not None and reading.query.season in chat_seasons()[0] else None
+            reading.query = counted_margin.model_copy(update={"season": kept})
+        if reader is None and reading.query is not None and not reading.query.answerable and reading.query.reason == "other_season_or_career" \
+                and reading.query.measure is not None and season_span.ONE_SEASON_WORDS.search(resolved) \
+                and not re.search(r"\bever\b|all[- ]time|\bhistory\b|\bcareers?\b|\b(?:19|20)\d\d\b", resolved, re.I):
+            # "Who averaged the most rebounds in a season?" was declined as an all-time record; the author's rule: no season
+            # named means every season held (32.9).
+            _step("Every season held is searched", ["The model read it as an all-time record and declined it; with no season named, the seasons the database holds are searched."])
+            reading.query = reading.query.model_copy(update={"answerable": True, "reason": None, "season": None, "seasons": [], "span": "one", "restated": resolved})
+        if reader is None and reading.query is not None and not reading.query.answerable and _HELD_FEATURES.search(resolved) \
+                and reading.query.reason not in ("awards_or_draft", "playoffs") and not re.search(r"\b(?:19\d\d|200\d|201\d|202[0-2])\b|\bcareer\b", resolved, re.I):
+            # "Who are the most similar players to Cooper Flagg?" was declined as a career question, "the best duos" as
+            # not recorded (diagnostic questions, 2026-12-17): similar players, duos and lineups are computed here.
+            _step("Similar players, duos and lineups are computed by the platform", [f"The model declined it ({reading.query.reason or 'no reason'}), but the platform holds this."])
+            reading.query = reading.query.model_copy(update={"answerable": True, "reason": None, "topic": "other"})
+        if reader is None and (reading.query is None or not reading.query.answerable or reading.query.topic == "other") \
+                and (versus := versus_query(db, resolved)) is not None:
+            _step("Read from the words: one team against another, their games", ["The model did not read it as a head-to-head."])
+            reading.query = versus
+        if reader is None and reading.query is not None and reading.query.answerable and reading.query.season is not None and not reading.query.seasons \
+                and (since := re.search(r"\bsince (?:the )?(20\d\d)\b", resolved, re.I)):
+            # "the best rookie season since 2023": the model named 2023-24 alone; every held season from then on is meant
+            first = int(since[1])
+            held = sorted(x for x in chat_seasons()[0] if int(x[:4]) >= first)
+            if len(held) > 1:
+                reading.query = reading.query.model_copy(update={"season": None, "seasons": held, "span": "all"})
         if reading.query is not None and not reading.query.answerable and _held_postseason(reading.query):
             # The model declined "the playoffs" out of habit, yet named playoffs the database holds.
             reading.query = reading.query.model_copy(update={"answerable": True, "reason": None})
@@ -708,22 +742,85 @@ def _answer_question(db: Session, question: str, season: str | None, limit: int,
 
 
 _CLOSE = re.compile(r"(?:decided|won|lost|settled|games?) (?:by|within) (\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten) (?:points? )?or (?:fewer|less)(?: points?)?"
-                    r"|within (\d{1,2}|one|two|three|four|five) points?", re.I)
+                    r"|within (\d{1,2}|one|two|three|four|five) points?"
+                    r"|by (?:1|one) (?:to|-|–) (\d{1,2}|two|three|four|five|six|seven|eight|nine|ten) points?", re.I)
+# "the most close wins" asks for a count; "best record in close games" for the winning % the metric gives
+_HOW_MANY = re.compile(r"\bmost (?:close )?(?:games|wins|losses)\b|\bhow many\b|\bmost close\b|\bfewest (?:close )?(?:games|wins|losses)\b", re.I)
+_A_RATE = re.compile(r"%|percent|record|\brate\b|\bpct\b", re.I)
 
 
 def _close_margin(s: StatQuery, english: str) -> StatQuery:
     """"Which teams won the most games decided by 5 points or fewer": the model kept the wins and dropped the margin
-    (a hand-scored answer, 2026-12-17). Wins by 1 to N points are counted as games (query_executor.counted_games)."""
+    (a hand-scored answer, 2026-12-17). Wins by 1 to N points are counted as games (query_executor.counted_games).
+    "Won the most games by 1 to 5 points" was also read as the close-game winning % (a demo question, 2026-12-17):
+    when the question asks how many, the count is given."""
     m = _CLOSE.search(english)
     other = [c for c in s.conditions if c.stat not in ("close", "margin")]  # the model's own try at the margin is replaced
-    if not m or s.entity != "team" or other or s.measure is None or s.measure.stat not in ("wins", "losses"):
+    counted = s.measure is not None and (s.measure.stat in ("wins", "losses")
+                                         or s.measure.stat == "close" and bool(_HOW_MANY.search(english)) and not _A_RATE.search(english))
+    if not m or s.entity != "team" or other or not counted:
         return s
     words = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
-    n = words.get((m[1] or m[2]).lower()) or int(m[1] or m[2])
+    said = m[1] or m[2] or m[3]
+    n = words.get(said.lower()) or int(said)
     lost = s.measure.stat == "losses" or bool(re.search(r"\blost\b|\blosses\b|\blosing\b", english, re.I))
     band = [{"stat": "margin", "basis": "in_game", "op": "<=", "value": -1.0}, {"stat": "margin", "basis": "in_game", "op": ">=", "value": float(-n)}] if lost else \
            [{"stat": "margin", "basis": "in_game", "op": ">=", "value": 1.0}, {"stat": "margin", "basis": "in_game", "op": "<=", "value": float(n)}]
-    return StatQuery.model_validate({**s.model_dump(), "topic": "game_count", "measure": None, "won": None, "conditions": band})  # the band says won or lost
+    # the band says won or lost; "most" or "fewest" in the words decides the order (the model gave "lowest" for "the most")
+    order = "lowest" if re.search(r"\bfewest\b|\bleast\b", english, re.I) else "highest" if re.search(r"\bmost\b", english, re.I) else s.order
+    return StatQuery.model_validate({**s.model_dump(), "topic": "game_count", "measure": None, "won": None, "conditions": band, "order": order})
+
+
+_BY_MORE = re.compile(r"\b(?:won|wins?|winning|lost|losses|losing|loss|beat(?:en)?|blown out)\b[^?.]*?\bby (\d{1,2}) (?:or more|\+)(?: points?)?"
+                      r"|\b(\d{1,2})\+? ?(?:-point|points?) (?:wins?|losses|loss|blowouts?)\b", re.I)
+
+
+def margin_query(english: str) -> StatQuery | None:
+    """"Which team lost the most games by 20 or more points?" in words, for when the model declined it, handed it on as
+    "other", or read the margin with the wrong sign (a demo question, 2026-12-17: three readings of one question in a
+    day). Teams only, ranked by how many such games; the season rule of the rest of the chat applies."""
+    if not re.search(r"\b(?:which|what) teams?\b|\bteams?\b.*\bmost\b|\bmost\b.*\bteams?\b", english, re.I):
+        return None
+    if not re.search(r"\b(?:most|fewest|how many)\b", english, re.I):
+        return None
+    m = _BY_MORE.search(english)
+    if m:
+        n = float(m[1] or m[2])
+        lost = bool(re.search(r"\blost\b|\blosses\b|\blosing\b|\bloss\b|\bbeaten\b|\bblown out\b", english, re.I))
+        band = [{"stat": "margin", "basis": "in_game", "op": "<=" if lost else ">=", "value": -n if lost else n}]
+    elif (c := _CLOSE.search(english)):
+        said = c[1] or c[2] or c[3]
+        words = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+        n = float(words.get(said.lower()) or int(said))
+        lost = bool(re.search(r"\blost\b|\blosses\b|\blosing\b", english, re.I))
+        band = [{"stat": "margin", "basis": "in_game", "op": "<=", "value": -1.0}, {"stat": "margin", "basis": "in_game", "op": ">=", "value": -n}] if lost else \
+               [{"stat": "margin", "basis": "in_game", "op": ">=", "value": 1.0}, {"stat": "margin", "basis": "in_game", "op": "<=", "value": n}]
+    else:
+        return None
+    fewest = bool(re.search(r"\bfewest\b", english, re.I))
+    return StatQuery.model_validate({"answerable": True, "restated": english, "topic": "game_count", "entity": "team", "conditions": band,
+                                     "operation": "rank", "order": "lowest" if fewest else "highest", "limit": 5})
+
+
+_HELD_FEATURES = re.compile(r"\bsimilar\b|\bplays? like\b|\bcomparables?\b|\bduos?\b|\bpairs?\b|\btwo-man\b|\blineups?\b|\bfive-man\b", re.I)
+_VERSUS = re.compile(r"^\s*(?:the\s+)?(.+?)\s+(?:vs\.?|versus|v\.?|against)\s+(?:the\s+)?(.+?)\s*(?:this season|head[- ]to[- ]head|record|games?)?\s*\??\s*$", re.I)
+
+
+def versus_query(db, english: str) -> StatQuery | None:
+    """"celtics vs lakers": two teams and nothing else, declined by the model (a diagnostic question, 2026-12-17).
+    The first team's record against the second; the season rule of the chat applies (no season: this one, then the others)."""
+    m = _VERSUS.match(english)
+    if not m or len(m[1]) > 40 or len(m[2]) > 40:
+        return None
+    try:
+        a, b = query_executor._teams(db, [m[1]]), query_executor._teams(db, [m[2]])
+    except QueryError:
+        return None
+    if not a or not b or a[0]["nba_team_id"] == b[0]["nba_team_id"]:
+        return None
+    return StatQuery.model_validate({"answerable": True, "restated": f"The {a[0]['full_name']} record against the {b[0]['full_name']}", "topic": "season",
+                                     "entity": "team", "teams": [a[0]["full_name"]], "opponents": [b[0]["full_name"]],
+                                     "measure": {"stat": "wins", "basis": "total"}, "operation": "value"})  # "wins", not "win percentage (1.000)"
 
 
 _ROLE_WORDS = re.compile(r"\b(?:point|shooting|combo) guards?\b|\b(?:small|power|stretch) forwards?\b|\bwings?\b|\bbig men\b", re.I)
@@ -790,7 +887,11 @@ def _from_query(db: Session, s: StatQuery, question: str, season: str | None, li
     _step("Calculating it from the box scores" + (" of every season, each counted on its own" if season_span.best_season_wanted(s, to_english(question)) else " of every season named" if _across(s) else f" of {scope().label}"))
     both = False
     best = season_span.best_season_wanted(s, to_english(question))
-    if best and season_span.three_readings_wanted(s, to_english(question)):  # "most points in a season": total, average or one game?
+    split = query_executor.home_away(db, s) if query_executor.HOME_AWAY.search(to_english(question)) else None
+    if split is not None:  # "at home versus away": both sides, whatever single statistic the model picked
+        fact, best = split, False
+        agree = None
+    elif best and season_span.three_readings_wanted(s, to_english(question)):  # "most points in a season": total, average or one game?
         fact = season_span.three_readings(db, s)
         agree = None
     elif best:  # "in a season", no season named: every season held is a candidate (live site)
@@ -827,7 +928,7 @@ def _from_query(db: Session, s: StatQuery, question: str, season: str | None, li
 
 def _one_side(db, s: StatQuery):
     fact = query_executor.run(db, s)
-    if len(chat_seasons()[0]) > 1 and s.season is None:  # no season named: the current one, then a line on the others
+    if len(chat_seasons()[0]) > 1 and s.season is None and "season by season:" not in fact.answer:  # no season named: the current one, then a line on the others (not again after a head-to-head by season)
         try:
             line = season_span.earlier_line(db, s, fact)
         except Exception:  # noqa: BLE001 - the line is extra; the answer stands without it

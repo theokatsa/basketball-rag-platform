@@ -444,7 +444,7 @@ def _games(db, q: Query, topic: str, rows: pd.DataFrame, flow: pd.DataFrame) -> 
     plan = describe_plan(q, f"Game flow: {topic.replace('_', ' ')}", "From the play-by-play of every game")
     detail = f"{DEFINITIONS[topic]} {SOURCE}"
     named = ids_of(q.teams + q.roster)
-    threshold = re.search(r"\b(\d+)[- ]?(?:\+|or more)?[- ]?point\b|\bby (\d+)\b|\b(\d+) or more\b", low)
+    threshold = re.search(r"\b(\d+)[- ]?(?:\+|or more)?[- ]?points?\b|\bby (\d+)\b|\b(\d+) or more\b", low)  # "from 20 points down" too
     threshold_value = next((int(g) for g in threshold.groups() if g), None) if threshold else None
     if topic in ("largest_lead", "lead_changes", "run") and frame.game_id.nunique() == 1:  # one game: both sides of it
         g = frame.iloc[0]

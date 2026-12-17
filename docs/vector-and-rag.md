@@ -1964,3 +1964,42 @@ again to measure: a third sample would need fresh questions.
 
 Checks: 167 unit tests pass; with the word-matching reader the third set (24 of 91, 38 of 137 declined) and the
 comparison set (114 of 148) are unchanged (`check2_*_20261217`), so the pinned evaluation is not touched.
+
+### 32.10 Demo rehearsal and diagnostic questions (2026-12-17)
+
+Rehearsing the defence demo (`docs/thesis/demo-script.md`) found three answers that had worked before and failed
+now, and two rounds of diagnostic questions written for this (80 in all, in StatMuse, chat and quiz styles, none taken
+from a test set; scratch files, not kept) found more. The model's reading of one question changes from run to run:
+"which team lost the most games by 20 or more points?" was read three ways in one day (a margin of +20 on lost games,
+"other", declined). The fixes therefore rest on the words of the question where the reading is unstable. Live site
+unless said otherwise.
+
+| Question | Before | Fix | After |
+|---|---|---|---|
+| Lost the most games by 20 or more | declined, or nothing found: a loss with margin +20 | `query_executor.signed_margins` (every mode): a positive margin on lost games is a loss by that much; `margin_query` reads it from the words when the model declines or hands it on | Wizards 2025-26, 28 |
+| Won the most games by 1 to 5 points | the close-game win % ranked, then "no count" | `_close_margin` takes "by 1 to 5" and a `close` reading when the question asks how many | Magic 2025-26, 19 |
+| Lost the most games by 5 or fewer | the model's "lowest" order, called "the most" | "most" or "fewest" in the words sets the order | the most, as asked |
+| How did Jokić play against the Lakers? | headline "53.5 points + rebounds + assists" nobody asked for; per-season part dropped by the writer | no statistic named: his line against them is the answer (`_stat_named`); writer rule: every season and the total | his line, season by season, all seasons together |
+| Celtics won at home | "30-0 at home in wins" | wins counted without the wins filter (every mode) | 30-11 at home |
+| Team records | "64-18. Earlier seasons: 82.9%" | the table holds the record | "Earlier seasons: 68-14; 57-25" |
+| Most rebounds in a season | declined as an all-time record | "in a season", no year or "ever": every season held | Sabonis 2024-25, 13.9 |
+| Longest winning streak this season | declined | streak words go to the game logs | Thunder, 16 |
+| Gilgeous-Alexander at home versus away | his points per game | `query_executor.home_away`: the whole line at home and on the road (a team: record, points for and against) | both lines |
+| Comebacks from 20 points down | counted from 10 down ("20 points" not read) | `play_facts` threshold reads "points" | Celtics and Nuggets, 2 |
+| Under 22 and averaging 20 | the ages listed as the number; "less than 22 age" | the statistic's number; "younger than 22" | Banchero 22.6 ... |
+| Tallest player | Wembanyama once per season | height, weight, age: a player once, latest season | Wembanyama, Marjanovic |
+| Most points in the 2025 Finals | the whole playoffs | playoff round from the words (game ids carry it) | Gilgeous-Alexander 30.3 a game, as reported; 2024 conference finals Dončić 32.4 |
+| Which rookie is scoring the most | every season | present tense ("is scoring", "are averaging") means this season | Flagg 21.0 |
+| Best passer among power forwards | read three ways (total, average, one game) | three readings only for "in a season" | assists per game |
+| Most threes in a game | "the highest. Next: 12, 12 ..." | ties said as ties (every mode) | "5 games tied ..." |
+| Best record on the road | right numbers, label without "on the road" | the slice in the label | "win percentage on the road" |
+| Best rookie season since 2023 | 2023-24 only | "since" a year: every held season from it | every season |
+| Similar players to Cooper Flagg; best duos | declined | similar players, duos and lineups go to the side that computes them; writer rule: the similar players in order | the five nearest; the duos |
+| "celtics vs lakers" | declined | two teams and "vs": the first one's record against the other | 2-0; 1-1; 1-1 |
+
+Not fixed: "Spurs best lineup" gives the team's season (the platform rates a five-man lineup that is named; it does not
+keep the lineups a team used); "which teams are over .500 in the West" lists every team in the standings, not only
+those over .500; the writer sometimes says "only X did it" of a ranking's leader.
+
+Checks: 167 unit tests pass; the word-matching reader on the third set (24 of 91, 38 of 137) and on the comparison set
+(114 of 148) is unchanged (`check3_*_20261217`). The fourth set was not run again: it is used.

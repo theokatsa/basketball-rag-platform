@@ -91,6 +91,19 @@ answer. The clocks match the public record."
 **Say:** "No season named means every season held, each team-season counted on its own. That rule came from my
 hand scoring of the answers."
 
+### 2.6b A player against a team (optional)
+
+**Ask:** `How did Nikola Jokic play against the Lakers?`
+
+**Expect:** his line in 2 games against the Lakers in 2025-26 (26.0 points, 14.0 rebounds, 13.5 assists) against his
+season (27.7, 12.9, 10.7), then season by season (2023-24: 3 games, 29.3 points; 2024-25: 3 games, 24.7) and all 3
+seasons together: 8 games, 26.8 points, 12.1 rebounds, 9.6 assists.
+
+**Say:** "A scout asked for the whole line and the history, not one number. That came from my hand scoring."
+
+(Alternative: `How does Shai Gilgeous-Alexander play at home versus away?` → 31.2 points at home, 31.0 on the road;
+47.7% from three on the road against 31.8% at home.)
+
 ### 2.7 Show a failure on purpose
 
 **Ask:** `How many games did both teams score over 110 points in 2024-25?`
@@ -133,10 +146,12 @@ against 59%.
   requirement 4: without the model the platform still answers, with lower quality." Then switch to the video.
 - An answer differs from this script: read it, check that it has sources, and move on.
 
-## Do not ask in the demo (known to fail on 2026-12-17)
+## Do not ask in the demo
 
-- "Which team lost the most games by 20 or more points?" / "...had the most losses by 20 or more points..." →
-  declined or a wrong reading.
-- "Which team won the most games by 1 to 5 points?" / "...by 5 points or fewer?" → ranks win percentage, then
-  says it has no count.
+- "Spurs best lineup": the platform rates a five-man lineup you name; it does not keep the lineups a team used.
+- "Which teams are over .500 in the West?": lists the whole conference.
 - Anything about the Bam Adebayo 83-point game, until checked against an outside source.
+
+Fixed on 2026-12-17 and safe to ask now (technical record, part 32.10): "Which team lost the most games by 20 or more
+points?" (Wizards 2025-26, 28), "Which team won the most games by 1 to 5 points?" (Magic 2025-26, 19), "celtics vs
+lakers", "Who are the most similar players to Cooper Flagg?".
