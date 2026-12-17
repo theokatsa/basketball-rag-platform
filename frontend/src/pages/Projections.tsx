@@ -41,6 +41,51 @@ function RangeBar({ line, scale, stat }: { line: Line; scale: [number, number]; 
   );
 }
 
+/** Last year's calls against what happened: projected (across) and real (up), one dot per player. On the diagonal the
+ * call was exact; green: the real number fell inside the likely range. */
+function CalledVsReal({ lines, stat, label, miss }: { lines: Line[]; stat: ReturnType<typeof statByKey>; label: string; miss: { model: number; same: number } | null }) {
+  const { open } = useApp();
+  const judged = lines.filter((l) => l.real != null);
+  if (judged.length < 5) return null;
+  const values = judged.flatMap((l) => [l.band[1], l.real!]);
+  const lo = Math.min(...values), hi = Math.max(...values), span = hi - lo || 1;
+  const S = 420, P = 40;
+  const at = (v: number) => P + ((v - lo) / span) * (S - 2 * P);
+  const inside = judged.filter((l) => l.real! >= l.band[0] && l.real! <= l.band[2]).length;
+  const r = (() => { // correlation of called and real
+    const xs = judged.map((l) => l.band[1]), ys = judged.map((l) => l.real!);
+    const mx = xs.reduce((a, b) => a + b) / xs.length, my = ys.reduce((a, b) => a + b) / ys.length;
+    const cov = xs.reduce((t, x, i) => t + (x - mx) * (ys[i] - my), 0);
+    const sx = Math.sqrt(xs.reduce((t, x) => t + (x - mx) ** 2, 0)), sy = Math.sqrt(ys.reduce((t, y) => t + (y - my) ** 2, 0));
+    return sx && sy ? cov / (sx * sy) : 0;
+  })();
+  const ticks = [lo, lo + span / 2, hi];
+  return (
+    <section className="proj-band called-real" aria-label="Called against real">
+      <div className="section-head"><div>
+        <h2>Called against real</h2>
+        <p className="count-label">{label} per game: what the model called a year ago (across) and what happened (up), one dot per player. On the dashed line the call was exact; green dots finished inside the likely range, gold outside. Click a dot to open the player.</p>
+        <div className="cvr-facts">
+          <div><b>{Math.round((100 * inside) / judged.length)}%</b><span>inside the likely range ({inside} of {judged.length}); it is meant to hold 8 in 10</span></div>
+          <div><b>{r.toFixed(2)}</b><span>correlation of called and real (1 would be a perfect line)</span></div>
+          {miss && <div><b>{miss.model.toFixed(stat.digits || 1)}</b><span>average miss, against {miss.same.toFixed(stat.digits || 1)} for assuming nobody changes</span></div>}
+        </div>
+      </div></div>
+      <svg viewBox={`0 0 ${S} ${S}`} className="cvr" role="img" aria-label={`Projected against real ${label}: ${inside} of ${judged.length} inside the likely range`}>
+        {ticks.map((t) => <g key={t}><line className="cvr-grid" x1={P} x2={S - P} y1={S - at(t)} y2={S - at(t)} /><text className="cvr-tick" x={P - 6} y={S - at(t) + 4} textAnchor="end">{formatStat(stat, t)}</text><text className="cvr-tick" x={at(t)} y={S - P + 16} textAnchor="middle">{formatStat(stat, t)}</text></g>)}
+        <line className="cvr-diag" x1={at(lo)} y1={S - at(lo)} x2={at(hi)} y2={S - at(hi)} />
+        {judged.map((l) => {
+          const hit = l.real! >= l.band[0] && l.real! <= l.band[2];
+          return <circle key={l.p.player_id} cx={at(l.band[1])} cy={S - at(l.real!)} r={3.6} className={`cvr-dot ${hit ? 'hit' : 'miss'}`} onClick={() => open(l.p.player_id)}>
+            <title>{`${l.p.full_name}: called ${formatStat(stat, l.band[1])}, real ${formatStat(stat, l.real!)}`}</title></circle>;
+        })}
+        <text className="cvr-axis" x={S / 2} y={S - 6} textAnchor="middle">Called</text>
+        <text className="cvr-axis" x={12} y={S / 2} textAnchor="middle" transform={`rotate(-90 12 ${S / 2})`}>Real</text>
+      </svg>
+    </section>
+  );
+}
+
 function Mover({ line, stat, checking, rank }: { line: Line; stat: ReturnType<typeof statByKey>; checking: boolean; rank: number }) {
   const { open } = useApp();
   const { p, band, now, real, change } = line;
@@ -167,6 +212,8 @@ export function Projections() {
             ) : <p className="status">No regular players match these filters.</p>}
             {check && <p className="proj-check">Of the {check.n} players shown, <b>{check.inside}</b> ({Math.round((100 * check.inside) / check.n)}%) finished inside the likely range. Average miss: <b>{check.model.toFixed(stat.digits || 1)}</b> for the projection, {check.same.toFixed(stat.digits || 1)} for assuming nobody changes.</p>}
           </section>
+
+          {checking && <CalledVsReal lines={shown} stat={stat} label={LABEL[key]} miss={check} />}
 
           <section className="panel">
             <div className="section-head proj-table-head">

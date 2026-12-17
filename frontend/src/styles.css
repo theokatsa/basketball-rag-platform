@@ -947,3 +947,21 @@ h1 { font-family: var(--font-display); font-weight: 400; letter-spacing: .03em; 
   .hw-limits { grid-template-columns: 1fr; }
   .hw-toc { position: static; }
 }
+
+/* Next season, check view: called against real */
+.called-real { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 26rem); gap: 1.2rem; align-items: center; }
+.called-real .section-head { align-self: center; }
+.cvr { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 14px; background: radial-gradient(ellipse at 40% 60%, rgba(255, 106, 19, .08), transparent 70%), var(--surface-2); }
+.cvr-grid { stroke: rgba(255, 255, 255, .07); }
+.cvr-diag { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 5; }
+.cvr-tick { fill: var(--muted); font-size: 10px; }
+.cvr-axis { fill: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.cvr-dot { cursor: pointer; opacity: .8; stroke: rgba(10, 10, 11, .6); }
+.cvr-dot.hit { fill: var(--good); } .cvr-dot.miss { fill: var(--gold); }
+.cvr-dot:hover { opacity: 1; stroke: #fff; }
+@media (max-width: 900px) { .called-real { grid-template-columns: 1fr; } }
+.cvr-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin-top: 1rem; }
+.cvr-facts div { display: grid; align-content: start; gap: .25rem; padding: .85rem .9rem; border: 1px solid var(--line); border-radius: 12px; background: linear-gradient(140deg, rgba(91, 214, 138, .12), rgba(255, 255, 255, .02)); }
+.cvr-facts b { font-family: var(--font-display); font-size: 2rem; font-weight: 400; line-height: 1; }
+.cvr-facts span { color: var(--muted); font-size: .78rem; line-height: 1.4; }
+@media (max-width: 900px) { .cvr-facts { grid-template-columns: 1fr; } }
