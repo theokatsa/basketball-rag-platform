@@ -95,6 +95,7 @@ class Fact:
     team_ids: list[int] = field(default_factory=list)
     table: dict | None = None  # {"columns": [...], "rows": [[...]]}
     plan: list[str] = field(default_factory=list)
+    id_seasons: list[str] | None = None  # the season of each player in player_ids, when they differ (best single seasons)
 
     def source(self, season: str) -> dict:
         return {

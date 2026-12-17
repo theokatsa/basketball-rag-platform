@@ -45,9 +45,9 @@ class LLMProvider(ABC):
             raise LLMError(f"Unable to reach the configured LLM: {exc}") from exc
 
 
-# An answer is a sentence and up to four short points (rag_service.SYSTEM_PROMPT), about 150-300 tokens. Without a cap
+# An answer is a sentence and up to five short points (rag_service.SYSTEM_PROMPT), about 150-300 tokens; a whole list up to 900. Without a cap
 # OpenRouter reserves the model's whole output (16,384 tokens) for every call, and refuses it when the balance is low.
-MAX_ANSWER_TOKENS = 800
+MAX_ANSWER_TOKENS = 1200
 
 
 class OpenRouterProvider(LLMProvider):

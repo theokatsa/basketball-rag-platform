@@ -1613,8 +1613,27 @@ the others were calculated sentences or declines.
 | Median writing time | 0.8 s, about 1,130 tokens an answer |
 
 The writer never turned a right calculated answer into a wrong one (0 of the 56 answers with a calculated
-sentence to compare); the wrong written answers come from what was calculated, not from the writing. The hand scores (faithful, complete, clear) of `generation_external_gemini_to_rate.md`
-are still to be given.
+sentence to compare); the wrong written answers come from what was calculated, not from the writing.
+
+Hand scores (2026-12-17). A sample of 40 written answers (`random.Random(7)`) was scored by the author in
+`generation_external_gemini_to_rate.md`, 0 to 2 on each measure. The sheet first showed only the first 600
+characters of each source; it was rebuilt with the sources in full (`full_sources_sheet.py`, 39 of 40 fully
+rebuilt, answer 74 marked) before any score was given, and `run_generation.py` now keeps sources whole.
+
+| 40 scored answers | Mean (0-2) | 0 / 1 / 2 |
+|---|---|---|
+| Faithful to the sources | 1.25 | 3 / 24 / 13 |
+| Complete for the question | 1.05 | 4 / 30 / 6 |
+| Clear | 1.80 | 3 / 2 / 35 |
+
+The scores were given against what a user means, not only against the pinned season: a question that says
+"in a season" was taken to mean any season in the database, while the evaluation answers it on 2024-25 alone
+(32.3, `pinning.py`). Those answers were right and faithful for 2024-25 but scored 1 on faithful and complete,
+so the means are lower than a 2024-25-only scoring would give. The three zeros are real errors: 141 (most
+losses by 20 or more: "no team", which is false), 124 (most players under 25 with a double-double for one
+team) and 78 (most players averaging 10 points for one team): the calculation gave the writer nothing usable. The other notes ask for more than the question's bare answer: the closest result when nobody meets a
+mark (99, 95, 55), the numbers behind a ranking (4, 5, 8, 177), the full list (74), a player's games against a
+team set against his averages (157), and a clarifying reading of "most points in a season" (51).
 
 ### 32.5 The live chat: every question read by the model (2026-12-17)
 
@@ -1754,3 +1773,41 @@ views, the database 429.7 MB).
 audience reads slowly (C2). The serving side scales by adding processes behind the cache (C1). What was not shown: more
 than one process, a server separate from the client, and the language model under load (each chat question also
 waits 2-10 s for the model, and the provider's rate limits apply, 31.4); those are for a deployment, not this laptop.
+
+### 32.7 What the hand scores changed (2026-12-17)
+
+The notes given with the hand scores (32.4) were turned into changes. The third set is development data (part 30), so
+changing the system for what it showed is allowed; the fourth set (`web_questions.py`) stays unseen. Single-season
+reader prompt reader-1 is unchanged.
+
+Calculation, in every mode (so the pinned evaluations see them too):
+
+| Change | Before | After |
+|---|---|---|
+| Wins, losses or games under a single-game condition ("most losses by 20 or more") are a count of those games (`query_executor.counted_games`) | the condition was tested on the season average, so no team qualified (answer 141, scored 0) | Wizards 2025-26, 28 such losses |
+| A count of games with no player named ("at least 70 points in a loss") | an empty answer ("in losses.") | the games, or none |
+| Nobody reached the mark: the closest (`_closest_games`, `_closest_season`) | "no player" | "...Closest: Anthony Edwards with 55 points against the San Antonio Spurs..." (99, 95, 55) |
+| An "average" over one player | "the average age of the 1 players is 30.0" | "Only one player...: Nikola Jokić... There is no average to take" (2); up to 60 players, each one's number is listed |
+| A team's win percentage (wins per game) | shown as the count of wins | 82.9% (Thunder 2024-25) |
+| A player against one team (`_against_line`) | points per game only (157) | his whole line in those games, his season's, and how far apart (points, shooting) |
+
+Live site only (several seasons held; the evaluation is pinned and does not reach these):
+
+- **"In a season", no season named** (`season_span.best_season`): every season held is a candidate and one season of
+  a player or team is one row, with the season and the team named; the current season's best is added when it is
+  not among them. Before, the current season alone was answered (28, 84, 56, 15 and the rest scored 1).
+- **"Most points in a season"** (51): with no word for total, average or one game, all three are given.
+- **Most players of one team who...** (`team_counts.py`, 78 and 124, both scored 0): the conditions are read from the
+  words (averages, an averaged double- or triple-double, an age, rookies); qualified players only (58 games, in
+  proportion for an unfinished season); when no team has two, that is said and the best five are listed.
+- **The most in any N games in a row** (`game_runs.py`, 177): runs within one season, each player's best run once,
+  with the total and the average a game.
+- The writer's prompt (`rag_service.SYSTEM_PROMPT`; the one measured in 32.4 is kept as `WRITER_1`): the number behind
+  every name, the season and team, the whole list a source gives, "only one" said plainly, who came closest, one
+  sentence on how it was counted, and a plain verdict where the sources allow a comparison ("he struggles against
+  them"), with small differences called small. The answer cap went from 800 to 1,200 tokens for whole lists.
+
+Checks after the changes: 167 unit tests pass; the third set with the word-matching reader went from 20 to 24 of 91
+answerable questions right, with the same 38 of 137 declined (`check_external_rules_20261217`); the comparison set
+with the word-matching reader is unchanged at 114 of 148 (`check_compare_rules_20261217`). The hand scores of 32.4
+stay as given: they measure the writer before these changes. Scoring a new sample would measure the new one.

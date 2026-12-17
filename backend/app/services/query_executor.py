@@ -101,6 +101,8 @@ def _condition_words(c, entity: str) -> str:
     metric = _metric(c.stat, entity)
     if metric.key in COUNTS and c.basis == "in_game" and c.op in (">=", ">") and c.value <= 1:
         return "a " + metric.label.lower()[:-1]  # "a triple-double"
+    if c.basis == "in_game" and metric.key == "margin" and (c.op in ("<=", "<") and c.value < 0 or c.op in (">=", ">") and c.value > 0):
+        return f"{'a loss' if c.value < 0 else 'a win'} by {abs(c.value):g} or more points"  # not "at most -20 point difference"
     if c.basis == "in_game":
         return f"{OP_WORDS[c.op]} {metric.show(c.value) if metric.key == 'height' else f'{c.value:g}'} {_unit(metric)} in the game"
     value = metric.show(c.value) if metric.key in ("height", "weight") else f"{c.value:g}{metric.suffix}"
@@ -139,6 +141,12 @@ class Calculated:
             share = "%" if m.multiply == 100 else ""
             self.label = f"{' + '.join(_unit(p) for p in [self.metric, *extra])} per {_unit(bottom, single=True)}" + (" (%)" if share else "")
             self.digits, self.suffix = (1, "%") if share else (2, "")
+        elif entity == "team" and self.metric.key in ("wins", "losses") and basis == "per_game" and not extra:
+            # wins per game is the win percentage (2026-12-17: it was shown as the count of wins)
+            won = frame["won"] if self.metric.key == "wins" else frame["gp"] - frame["won"]
+            self.values = _clean(100 * won / frame["gp"])
+            self.label = "win percentage" if self.metric.key == "wins" else "loss percentage"
+            self.digits, self.suffix = 1, "%"
         else:
             values = _values(frame, self.metric, basis, entity)
             for p in extra:
@@ -320,8 +328,92 @@ def run(db, s: StatQuery) -> Fact:
         raise QueryError("This kind of question is answered by the rule reader.")
     if s.dates and s.topic == "season":  # the games of one day: each one's line in the game is its number
         s = s.model_copy(update={"topic": "single_game"})
+    s = counted_games(s)
     q = _slice(db, s)
     return with_part_note(_season(db, s, q) if s.topic == "season" else _games(db, s, q), s)
+
+
+def _closeness(frame: pd.DataFrame, conditions, entity: str, basis_of) -> tuple[pd.Series, list[tuple]]:
+    """How near each row came to every condition: the share of the mark reached, the worst condition counting
+    (1 is met). Conditions on attributes (age, height) are kept as they are, not approached."""
+    near, used = pd.Series(1.0, index=frame.index), []
+    for c in conditions:
+        metric = _metric(c.stat, entity)
+        values = _values(frame, metric, basis_of(c), entity)
+        if metric.key in ATTRIBUTES or c.op == "==" or not c.value:
+            near = near.where(OPS[c.op](values, c.value).fillna(False), np.nan)
+            continue
+        share = values / c.value if c.op in (">=", ">") else c.value / values
+        near = np.minimum(near, share.clip(upper=1.0))
+        used.append((c, metric, values))
+    return near.dropna(), used
+
+
+def _closest_games(rows: pd.DataFrame, conditions, entity: str, teams) -> str:
+    """"Nobody scored 70 in a loss" then the games that came closest (2026-12-17, a hand-scored answer)."""
+    if not len(rows) or not conditions:
+        return ""
+    near, used = _closeness(rows, conditions, entity, lambda c: "per_game")
+    if not len(near) or not used:
+        return ""
+    best = near.sort_values(ascending=False).head(3)
+
+    def game(i) -> str:
+        r = rows.loc[i]
+        date = pd.Timestamp(r["game_date"])
+        line = " and ".join(f"{v.loc[i]:.0f} {_unit(m)}" for _, m, v in used)
+        return f"{r['full_name']} with {line} against the {teams.get(r['opp'], 'opponent')} on {date.day} {date.strftime('%B %Y')}"
+    return " Closest: " + "; ".join(game(i) for i in best.index) + "."
+
+
+def _closest_season(frame: pd.DataFrame, conditions, entity: str) -> str:
+    """"No player shot 90/50/40" then the qualified players who came closest."""
+    if not len(frame):
+        return ""
+    near, used = _closeness(frame, conditions, entity, lambda c: c.basis)
+    if not len(near) or not used:
+        return ""
+    best = near.sort_values(ascending=False).head(3)
+    short = lambda i: [f"{m.label.lower()} {m.show(v.loc[i]) if m.key in ('height', 'weight') else f'{v.loc[i]:.{m.digits}f}{m.suffix}'}" for c, m, v in used]  # noqa: E731
+    return " Closest: " + "; ".join(f"{_name(frame, i)} ({', '.join(short(i))})" for i in best.index) + "."
+
+
+LINE = [("points", "points"), ("reb", "rebounds"), ("ast", "assists"), ("stl", "steals"), ("blk", "blocks"), ("tov", "turnovers"), ("minutes", "minutes")]
+
+
+def _against_line(db, s: StatQuery, frame: pd.DataFrame, ids: list[int], names: list[str]) -> str:
+    """A player's games against a team: his whole line there and his season's, and how far apart they are
+    (2026-12-17, a hand-scored answer asked for more than points and for a verdict the numbers back)."""
+    season = _season_frame(db, s.model_copy(update={"opponents": [], "home": None, "won": None, "months": []}), Query(text=""))
+    out = []
+    for i, n in zip(ids, names):
+        if i not in frame.index or i not in season.index or not frame.loc[i, "gp"]:
+            continue
+        there, whole = frame.loc[i], season.loc[i]
+        per = lambda r, k: r[k] / r["gp"]  # noqa: E731
+        pct = lambda r, made, tried: (100 * r[made] / r[tried]) if r[tried] else float("nan")  # noqa: E731
+        line = lambda r: ", ".join(f"{per(r, k):.1f} {w}" for k, w in LINE) + f"; {pct(r, 'fgm', 'fga'):.1f}% from the field, {pct(r, 'tpm', 'tpa'):.1f}% from three"  # noqa: E731
+        gap = per(there, "points") - per(whole, "points")
+        shooting = pct(there, "fgm", "fga") - pct(whole, "fgm", "fga")
+        verdict = ("well above his season scoring" if gap >= 4 else "above his season scoring" if gap >= 1.5 else
+                   "well below his season scoring" if gap <= -4 else "below his season scoring" if gap <= -1.5 else "close to his season scoring")
+        games = int(there["gp"])
+        out.append(f" In {games} {'game' if games == 1 else 'games'} {' '.join(_slice(db, s).scope) or 'against them'}, {n} averaged {line(there)}."
+                   f" His season: {line(whole)}. That is {abs(gap):.1f} points {'more' if gap >= 0 else 'fewer'} a game than his season average ({verdict}),"
+                   f" shooting {abs(shooting):.1f} percentage points {'better' if shooting >= 0 else 'worse'} from the field.")
+    return "".join(out)
+
+
+def counted_games(s: StatQuery) -> StatQuery:
+    """"Most losses by at least 20 points": wins, losses or games under a condition on single games are a count of those
+    games. Read as season numbers, the condition was tested on the season's average (no team averages -20), so no team
+    qualified (2026-12-17, a hand-scored answer)."""
+    if s.topic == "season" and any(c.basis == "in_game" for c in s.conditions) and (s.measure is None or s.measure.stat in ("wins", "losses", "games")):
+        won = False if s.measure is not None and s.measure.stat == "losses" else True if s.measure is not None and s.measure.stat == "wins" else s.won
+        if any(c.stat == "margin" and c.basis == "in_game" for c in s.conditions):
+            won = None  # "a loss by 20 or more points" already says it was lost
+        return s.model_copy(update={"topic": "game_count", "measure": None, "won": won})
+    return s
 
 
 ATTRIBUTES = {"height", "weight", "age", "experience"}  # the player's own, the same in every part of the game
@@ -385,11 +477,14 @@ def _season(db, s: StatQuery, q: Query, frame: pd.DataFrame | None = None, seaso
             if len(ids) > 1 and values.notna().sum() > 1:
                 high = values.idxmax() if s.order == "highest" else values.idxmin()
                 answer += f" {names[ids.index(high)]} is {'higher' if s.order == 'highest' else 'lower'}."
+        if entity == "player" and s.opponents and _whole_game(s):  # "Curry vs the Suns": his whole line there, against his season
+            answer += _against_line(db, s, frame, ids, names)
         table = {"columns": ["Player" if entity == "player" else "Team", measure.label], "rows": [[n, measure.show(values.get(i))] for i, n in zip(ids, names)]}
         return Fact(f"{' and '.join(names)}: {measure.label}{where}", answer, "", f"{entity}:{ids[0]}" if len(ids) == 1 else "league",
                     ids if entity == "player" else [], ids if entity == "team" else [], table, _describe(s, q, [], measure.label, [], names))
 
     frame, group = _group(db, s, frame, "team")
+    before = frame
     frame = _filter(frame, s, s.conditions, entity)
     frame, notes = _minimums(frame, s, measure.uses if measure else [], part, made_part)
     group_words = " ".join(group)
@@ -398,7 +493,8 @@ def _season(db, s: StatQuery, q: Query, frame: pd.DataFrame | None = None, seaso
     detail = ("Qualified: " + ", ".join(notes) + " (NBA.com leaderboard rule).") if notes else ""
     plan = _describe(s, q, group, measure.label if measure else None, notes, [])
     if not len(frame):
-        return Fact(f"{who} {conditions}".strip(), f"No {who} {('with ' + conditions) if conditions else 'qualify'}{where}.", detail, plan=plan)
+        closest = _closest_season(_minimums(before, s, measure.uses if measure else [], part, made_part)[0], s.conditions, entity) if s.conditions else ""
+        return Fact(f"{who} {conditions}".strip(), f"No {who} {('with ' + conditions) if conditions else 'qualify'}{where}." + closest, detail, plan=plan)
 
     if s.operation in ("count", "list") or not measure:
         values = measure.values.reindex(frame.index) if measure else (_values(frame, _metric(s.conditions[0].stat, entity), s.conditions[0].basis, entity) if s.conditions else frame["gp"])
@@ -417,6 +513,10 @@ def _season(db, s: StatQuery, q: Query, frame: pd.DataFrame | None = None, seaso
         total = valid.mean() if s.operation == "average" else valid.sum()
         what = "average" if s.operation == "average" else "total"
         answer = f"The {what} {measure.label} of the {len(valid)} {who}{' with ' + conditions if conditions else ''}{where} is {measure.show(total, at_least=1 if what == 'average' else 0)}."
+        if len(valid) == 1:  # an "average" of one: say it is one player's own number (2026-12-17, a hand-scored answer)
+            answer = f"Only one {who[:-1] if who.endswith('s') else who}{' with ' + conditions if conditions else ''}{where}: {_name(frame, valid.index[0])}, {measure.label} {measure.show(valid.iloc[0])}. There is no average to take."
+        elif len(valid) <= LISTED:
+            answer += " They are: " + ", ".join(f"{_name(frame, i)} {measure.show(v)}" for i, v in valid.sort_values(ascending=False).items()) + "."
         return Fact(f"{what.title()} {measure.label}", answer, detail, "league", [int(i) for i in valid.index[:12]] if entity == "player" else [], [], None, plan)
 
     order = _ordered(values, frame, s.order == "highest")
@@ -457,19 +557,22 @@ def _games(db, s: StatQuery, q: Query, rows: pd.DataFrame | None = None, where_w
     if season:  # "players averaging 20 points": judged on the whole season
         whole = _filter(_season_frame(db, s, Query(text="")), s, season, entity)
         rows = rows[rows[key].isin(whole.index)]
+    unfiltered = rows[rows[key].isin(ids)] if ids else rows
     rows = _filter(rows, s, in_game, entity)
     if ids:
         rows = rows[rows[key].isin(ids)]
     where = f" {' '.join(q.scope)}" if q.scope else ""
     group_words = " ".join(group)
     teams = data.team_list(db)["full_name"]
+    if s.topic == "game_count" and s.operation in ("value", "compare") and not ids:
+        s = s.model_copy(update={"operation": "list"})  # "at least 70 points in a loss": the games, not one team's count (it gave an empty answer)
     plan_measure = None
 
     if s.topic == "game_count":
         conditions = " and ".join(_condition_words(c, entity) for c in s.conditions) or "any condition"
         counts = rows.groupby(key).size()
         plan = _describe(s, q, group, "games that meet the conditions", [], names)
-        if s.operation in ("value", "compare") or ids:
+        if ids:
             values = [int(counts.get(i, 0)) for i in ids]
             answer = "; ".join(f"{n} had {v} {'game' if v == 1 else 'games'} with {conditions}" for n, v in zip(names, values)) + f"{where}."
             return Fact(f"Games with {conditions}", answer, "", f"{entity}:{ids[0]}" if len(ids) == 1 else "league", ids if entity == "player" else [], ids if entity == "team" else [],
@@ -478,7 +581,7 @@ def _games(db, s: StatQuery, q: Query, rows: pd.DataFrame | None = None, where_w
         label = lambda i: rows.loc[rows[key] == i, "full_name"].iloc[0]  # noqa: E731
         who = _who(entity, group)
         if not len(top):
-            return Fact(f"Games with {conditions}", f"No {who} had a game with {conditions}{where}.", "", plan=plan)
+            return Fact(f"Games with {conditions}", f"No {who} had a game with {conditions}{where}." + _closest_games(unfiltered, in_game, entity, teams), "", plan=plan)
         if s.operation == "count":
             answer = f"There were {len(rows)} games with {conditions}{where}, by {len(top)} {who}. Most: " + ", ".join(f"{label(i)} {v}" for i, v in top.head(5).items()) + "."
         elif s.operation == "list":

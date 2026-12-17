@@ -15,6 +15,8 @@ season's scope, so the numbers are the ones the season pages show.
 
 from __future__ import annotations
 
+import re
+
 import pandas as pd
 
 from app.core.scope import KINDS, Scope, chat_seasons, scope, use_scope
@@ -305,3 +307,117 @@ def earlier_line(db, s: StatQuery, fact: Fact) -> str:
         if shown:
             parts.append(f"{season} {shown}")
     return f"Earlier seasons: {'; '.join(parts)}." if parts else ""
+
+
+# ------------------------------------------------------------------ the best single season (live site, 2026-12-17)
+
+# "The most minutes in a season", "highest win percentage in a single season": no season named, so every season
+# held is a candidate; one season of a player or a team is one row. Read on one season, these questions answered
+# for the current season only, which a hand-scored answer counted as half right.
+ONE_SEASON_WORDS = re.compile(r"\b(?:in|during|for|over|of) (?:a|any|one|a single|any single|any one|one single) season\b|\bsingle[- ]season\b|\bseason records?\b", re.I)
+
+
+ADDED_UP_WORDS = re.compile(r"\b(?:over|across|in|during) (?:the |these |those |all |his |her |their )?(?:last |past )?(?:\w+ )?seasons\b|\bcareer\b|\bsince\b|\bcombined\b|\bin total\b|\badded up\b", re.I)
+
+
+def best_season_wanted(s: StatQuery, english: str) -> bool:
+    # span "all" too: the model sometimes adds the seasons up for "in a season", which the words rule out
+    added_up = s.span == "all" and not ADDED_UP_WORDS.search(english)
+    return (len(chat_seasons()[0]) > 1 and (s.span == "one" and not s.seasons or added_up) and s.season is None and not s.dates and not s.last_games
+            and s.topic in ("season", "game_count") and s.operation == "rank" and bool(ONE_SEASON_WORDS.search(english)))
+
+
+def best_season(db, s: StatQuery) -> Fact:
+    single = qx.counted_games(_one(s))
+    seasons = seasons_of(single.model_copy(update={"span": "all"}))
+    entity, key = single.entity, ("player_id" if single.entity == "player" else "team")
+    parts, label, show, notes, plan = [], None, None, [], []
+    for season in seasons:
+        with use_scope(season, s.season_type):
+            teams = data.team_list(db)["full_name"]
+            if single.topic == "season":
+                try:
+                    values, frame, measure, more = qx.season_values(db, single)
+                    ids = qx._subjects(db, single)
+                except QueryError as error:
+                    if error.unknown_name:  # a named player who did not play that season
+                        continue
+                    raise
+                label, show, notes = measure.label, measure.show, more or notes
+                if ids:
+                    values = values.reindex([p["player_id"] if entity == "player" else p["nba_team_id"] for p in ids]).dropna()
+                if not len(values):
+                    continue
+                part = pd.DataFrame({"value": values, "name": [qx._name(frame, i) for i in values.index],
+                                     "club": [teams.get(frame.loc[i, "team"], "") if entity == "player" else "" for i in values.index],
+                                     "minutes": frame["minutes"].reindex(values.index) if "minutes" in frame else 0})
+            else:  # games that meet the conditions, counted in each season
+                q = qx._slice(db, single)
+                rows = qx._game_rows(db, single, q)
+                rows, _ = qx._group(db, single, rows, "team")
+                whole = [c for c in single.conditions if c.basis != "in_game"]
+                if whole:
+                    kept = qx._filter(qx._season_frame(db, single, Query(text="")), single, whole, entity)
+                    rows = rows[rows[key].isin(kept.index)]
+                rows = qx._filter(rows, single, [c for c in single.conditions if c.basis == "in_game"], entity)
+                if not len(rows):
+                    continue
+                counts = rows.groupby(key).size()
+                first = rows.drop_duplicates(key).set_index(key)
+                label = "games with " + (" and ".join(qx._condition_words(c, entity) for c in single.conditions) or "any condition") + (f" {' '.join(q.scope)}" if q.scope else "")
+                show = lambda v: f"{int(v)}"  # noqa: E731
+                part = pd.DataFrame({"value": counts, "name": first["full_name"].reindex(counts.index),
+                                     "club": [teams.get(first.loc[i, "team"], "") if entity == "player" and "team" in first else "" for i in counts.index], "minutes": 0})
+            parts.append(part.assign(season=season, id=part.index))
+    words = _words(seasons, s.season_type)
+    if not parts:
+        raise QueryError(f"Nothing matches in any season from {words}.")
+    every = pd.concat(parts, ignore_index=True).dropna(subset=["value"])
+    every = every.sort_values(["value", "minutes"], ascending=[single.order != "highest", False]).reset_index(drop=True)
+    side = "most" if single.topic == "game_count" else ("highest" if single.order == "highest" else "lowest")
+    top = every.iloc[0]
+    tied = every[every["value"] == top["value"]]
+    who = lambda r: f"{r['name']} ({r['season']}{', ' + r['club'] if r['club'] else ''})"  # noqa: E731
+    answer = f"{' and '.join(who(r) for _, r in tied.iterrows())}: {show(top['value'])} {label}, the {side} in a single season from {words}."
+    rest = every.iloc[len(tied): len(tied) + max(NEXT_BEST, single.limit - 1)]
+    if len(rest):
+        answer += " Next: " + ", ".join(f"{who(r)} {show(r['value'])}" for _, r in rest.iterrows()) + "."
+    now = scope().season
+    current = every[every["season"] == now].head(1)
+    if len(current) and current.index[0] >= len(tied) + len(rest):
+        r = current.iloc[0]
+        answer += f" In {now} the {side} is {r['name']} with {show(r['value'])}, number {current.index[0] + 1} of all seasons."
+    shown = every.head(max(15, single.limit))
+    table = {"columns": ["#", "Player" if entity == "player" else "Team", "Season", *(["Team"] if entity == "player" else []), label],
+             "rows": [[k, r["name"], r["season"], *([r["club"]] if entity == "player" else []), show(r["value"])] for k, (_, r) in enumerate(shown.iterrows(), 1)]}
+    pairs = list(dict.fromkeys((int(r["id"]), r["season"]) for _, r in shown.iterrows()))[:12]
+    ids = [i for i, _ in pairs]
+    detail = ("Qualified in each season: " + ", ".join(notes) + " (NBA.com leaderboard rule).") if notes else ""
+    plan = [f"Seasons: {words}, each season of a {'player' if entity == 'player' else 'team'} counted on its own",
+            f"{'Players' if entity == 'player' else 'Teams'} ranked by {label}, best single season first"]
+    return Fact(f"Best single seasons by {label}, {words}", answer, detail, "league", ids if entity == "player" else [], ids if entity == "team" else [], table, plan,
+                id_seasons=[x for _, x in pairs] if entity == "player" else None)
+
+
+NEXT_BEST = 4
+
+# "Most points in a season" can mean the season's total, the best average or the best single game (51, hand-scored):
+# with no word for which, all three are given, each across every season held.
+SAID_WHICH = re.compile(r"per game|\bppg\b|\brpg\b|\bapg\b|averag|\btotal\b|in a (?:single )?game|in one game|percentage|\bpct\b|%|\brate\b", re.I)
+COUNTED = {"points", "rebounds", "reb", "assists", "ast", "steals", "stl", "blocks", "blk", "threes", "tpm", "three_pointers", "turnovers", "tov"}
+
+
+def three_readings_wanted(s: StatQuery, english: str) -> bool:
+    return (s.entity == "player" and s.topic == "season" and s.measure is not None and not s.measure.plus and s.measure.divide_by is None
+            and s.measure.stat in COUNTED and not s.conditions and not s.players and s.order == "highest" and not SAID_WHICH.search(english))
+
+
+def three_readings(db, s: StatQuery) -> Fact:
+    total = best_season(db, s.model_copy(update={"measure": s.measure.model_copy(update={"basis": "total"}), "limit": 3}))
+    average = best_season(db, s.model_copy(update={"measure": s.measure.model_copy(update={"basis": "per_game"}), "limit": 3}))
+    game = run(db, s.model_copy(update={"topic": "single_game", "span": "all", "seasons": [], "measure": s.measure.model_copy(update={"basis": "per_game"}), "limit": 3}))
+    answer = (f"\"In a season\" can be read three ways. Season total: {total.answer} Season average: {average.answer} Single game: {game.answer}")
+    plan = [total.plan[0], "Read three ways, as the question does not say which: the season total, the season average and the best single game", *total.plan[1:]]
+    pairs = list(dict.fromkeys([*zip(total.player_ids, total.id_seasons or []), *zip(average.player_ids, average.id_seasons or [])]))[:12]
+    return Fact(f"{s.measure.stat.title()} in a season, read three ways", answer, " ".join(x for x in (total.detail, average.detail) if x), "league",
+                [i for i, _ in pairs], [], total.table, plan, id_seasons=[x for _, x in pairs])

@@ -81,7 +81,7 @@ def main():
                 "ok": grade(q, result, expected, names), "template_ok": grade(q, {"provider": "calculated", "answer": first}, expected, names) if first and result.get("intent") == "calculated" else None,
                 "grounded": not checks.get("unsupported_numbers"), "right_owner": not checks.get("misattributed"), "cites": bool(checks.get("cited")) and not checks.get("invalid_citations"),
                 "checks": checks, "generation_ms": result.get("generation_ms", 0), "tokens": result.get("generation_tokens", 0), "ms": round((time.perf_counter() - started) * 1000),
-                "sources": [{"ref": s["ref"], "title": s["title"], "text": s["source_text"][:600]} for s in result.get("sources", [])],
+                "sources": [{"ref": s["ref"], "title": s["title"], "text": s["source_text"]} for s in result.get("sources", [])],
             })
     out = [r for r in records if r["written"]]
     share = lambda key: f"{sum(r[key] for r in out)} of {len(out)} ({sum(r[key] for r in out) / len(out):.0%})" if out else "-"  # noqa: E731
