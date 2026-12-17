@@ -89,6 +89,13 @@ def read_team_zones(side: str = Query("offense", pattern="^(offense|defense)$"),
     return shot_service.team_zones(db, side)
 
 
+@router.get("/shots/team-paint")
+def read_team_paint(db: Session = Depends(get_db)):
+    """Points in the paint per game, scored and allowed, for every team, with league ranks."""
+    from app.services import paint_facts
+    return paint_facts.teams(db)
+
+
 @router.get("/form")
 def read_form(games: int = Query(10, ge=5, le=20), db: Session = Depends(get_db)):
     return form_service.form(db, games)

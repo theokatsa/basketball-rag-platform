@@ -965,3 +965,17 @@ h1 { font-family: var(--font-display); font-weight: 400; letter-spacing: .03em; 
 .cvr-facts b { font-family: var(--font-display); font-size: 2rem; font-weight: 400; line-height: 1; }
 .cvr-facts span { color: var(--muted); font-size: .78rem; line-height: 1.4; }
 @media (max-width: 900px) { .cvr-facts { grid-template-columns: 1fr; } }
+
+/* Team page: paint points and shot mix above the zone court */
+.zone-summary { display: grid; grid-template-columns: 1.1fr repeat(3, minmax(0, 1fr)); gap: .6rem; margin-bottom: 1rem; }
+.zone-paint, .zone-mix { display: grid; align-content: start; gap: .3rem; padding: .8rem .9rem; border: 1px solid var(--line); border-radius: 12px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--team, #ff6a13) 22%, transparent), rgba(255, 255, 255, .02)); }
+.zone-paint small, .zone-mix small { color: var(--muted); font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.zone-paint b, .zone-mix b { font-family: var(--font-display); font-size: 1.9rem; font-weight: 400; line-height: 1; }
+.zone-paint b span, .zone-mix b span { margin-left: .25rem; color: var(--muted); font-family: var(--font-body); font-size: .8rem; }
+.zone-paint em, .zone-mix em { color: var(--muted); font-size: .78rem; font-style: normal; font-weight: 600; }
+.zone-paint em.good, .zone-mix em.good { color: var(--good); } .zone-paint em.bad, .zone-mix em.bad { color: var(--gold); }
+.zone-mix i { position: relative; display: block; height: .4rem; border-radius: 999px; background: rgba(255, 255, 255, .08); }
+.zone-mix i u { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--accent); }
+.zone-mix i s { position: absolute; top: -.2rem; width: 2px; height: .8rem; background: #fff; opacity: .7; }
+@media (max-width: 900px) { .zone-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

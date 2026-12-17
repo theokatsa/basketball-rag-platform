@@ -60,3 +60,32 @@ def answer(db, english: str, season: str | None = None, limit: int = 10) -> Fact
             f"Ordered by: per game, {order}"]
     return Fact(f"Points in the paint {side}, {label}", f"{label}: points in the paint {side} per game, {order}. " + "; ".join(lines) + ".", "",
                 "league", [], [int(i) for i in frame["team_id"]], table, plan)
+
+
+def teams(db) -> list[dict]:
+    """Points in the paint per game for every team of the scope's season, scored and allowed (team page)."""
+    from app.services.cache import cached
+
+    def side(allowed: bool) -> pd.DataFrame:
+        team = "o.nba_team_id" if allowed else "t.nba_team_id"
+        sql = text(f"""
+            select {team} as team_id, count(distinct sc.nba_game_id) as games, sum(case when {PAINT} then sc.shot_made::int else 0 end) as made
+            from {scope().table("shot_charts")} sc join teams t on t.id = sc.team_id join teams o on o.abbreviation = {OPPONENT_SQL}
+            where {scope().where("sc")} group by 1""")
+        frame = pd.DataFrame(rows(db, sql))
+        if frame.empty:
+            return frame
+        frame["ppg"] = 2 * frame["made"] / frame["games"]
+        return frame.set_index("team_id")
+
+    def load():
+        scored, allowed = side(False), side(True)
+        if scored.empty:
+            return []
+        out = pd.DataFrame({"scored": scored["ppg"], "allowed": allowed["ppg"]}).dropna()
+        out["scored_rank"] = out["scored"].rank(ascending=False, method="min").astype(int)
+        out["allowed_rank"] = out["allowed"].rank(ascending=True, method="min").astype(int)  # 1st: fewest allowed
+        return [{"team_id": int(i), "scored": round(float(r.scored), 1), "allowed": round(float(r.allowed), 1),
+                 "scored_rank": int(r.scored_rank), "allowed_rank": int(r.allowed_rank)} for i, r in out.iterrows()]
+
+    return cached("team_paint", load)

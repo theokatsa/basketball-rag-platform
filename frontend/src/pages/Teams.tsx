@@ -6,7 +6,8 @@ import type { GameKind } from '../season';
 import { useApp } from '../AppContext';
 import { BarTrend } from '../components/BarTrend';
 import { LoadError, Loading, PageHead, PlayerCell, RowActions, Segmented, TeamLogo } from '../components/Common';
-import { toZoneMap, useLeagueZones, ZoneCourt, ZoneList } from '../components/CourtZones';
+import { toZoneMap, useLeagueZones, ZoneCourt, ZoneList, ZONES as COURT_ZONES } from '../components/CourtZones';
+import type { ZoneMap } from '../components/CourtZones';
 import { Dropdown } from '../components/Dropdown';
 import { BackIcon } from '../components/Icons';
 import { Pagination, usePaged } from '../components/Pagination';
@@ -282,6 +283,50 @@ function TeamSeasons({ id }: { id: number }) {
   );
 }
 
+type TeamPaint = { team_id: number; scored: number; allowed: number; scored_rank: number; allowed_rank: number };
+
+/** Where the shots come from, by area, against the league: share of attempts and FG% (paint, mid-range, three). */
+function shotMix(zones: ZoneMap) {
+  const out = { Paint: { att: 0, made: 0 }, 'Mid-range': { att: 0, made: 0 }, Three: { att: 0, made: 0 } };
+  for (const z of COURT_ZONES) { const v = zones.get(z.key); if (v) { out[z.group].att += v.att; out[z.group].made += v.made; } }
+  const total = Object.values(out).reduce((t, v) => t + v.att, 0) || 1;
+  return (Object.keys(out) as (keyof typeof out)[]).map((g) => ({ group: g, share: out[g].att / total, pct: out[g].att ? out[g].made / out[g].att : 0 }));
+}
+
+/** Above the zone court: points in the paint per game with the league rank, and the shot mix against the league. */
+function ZoneSummary({ id, end, zones, league }: { id: number; end: 'offense' | 'defense'; zones: ZoneMap; league: ZoneMap | null }) {
+  const paint = useApi<TeamPaint[]>('/shots/team-paint').data?.find((r) => r.team_id === id);
+  const mine = shotMix(zones), all = league ? shotMix(league) : null;
+  const allowed = end === 'defense';
+  return (
+    <div className="zone-summary">
+      {paint && (
+        <div className="zone-paint">
+          <small>{allowed ? 'Points in the paint allowed' : 'Points in the paint'}</small>
+          <b>{(allowed ? paint.allowed : paint.scored).toFixed(1)}<span> a game</span></b>
+          <em className={(allowed ? paint.allowed_rank : paint.scored_rank) <= 10 ? 'good' : (allowed ? paint.allowed_rank : paint.scored_rank) > 20 ? 'bad' : ''}>
+            {rankLabel(allowed ? paint.allowed_rank : paint.scored_rank)} {allowed ? '(fewest = 1st)' : 'in the league'}
+          </em>
+        </div>
+      )}
+      {mine.map((m, i) => {
+        const base = all?.[i];
+        const diff = base ? (m.pct - base.pct) * 100 : 0;
+        // on defence a lower FG% than the league is good; on offence a higher one
+        const good = allowed ? diff < -1 : diff > 1, bad = allowed ? diff > 1 : diff < -1;
+        return (
+          <div key={m.group} className="zone-mix">
+            <small>{m.group}{allowed ? ', opponents' : ''}</small>
+            <b>{Math.round(m.share * 100)}%<span> of shots</span></b>
+            <i><u style={{ width: `${Math.round(m.share * 100)}%` }} />{base && <s style={{ left: `${Math.round(base.share * 100)}%` }} title={`League: ${Math.round(base.share * 100)}%`} />}</i>
+            <em className={good ? 'good' : bad ? 'bad' : ''}>{(m.pct * 100).toFixed(1)}% made{base ? `, league ${(base.pct * 100).toFixed(1)}%` : ''}</em>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Team({ id }: { id: number }) {
   const { loading, error, totals, go, openGame } = useApp();
   const view = useSeasonView();
@@ -360,7 +405,10 @@ export function Team({ id }: { id: number }) {
       <section className="panel">
         <div className="panel-header"><div><h2>{end === 'offense' ? 'Where they shoot' : 'What they give up'}</h2><p>FG% against the league average from each zone</p></div><Segmented label="End of the court" value={end} options={[['offense', 'Their shots'], ['defense', 'Opponents’ shots']]} onChange={setEnd} /></div>
         {shots.error ? <p className="status error">{shots.error}</p> : !zones ? <Loading /> : (
-          <div className="shot-chart"><ZoneCourt label={`${team.name}, ${end}, by zone`} zones={zones} league={league} hover={hover} onHover={setHover} /><ZoneList zones={zones} league={league} hover={hover} onHover={setHover} /></div>
+          <>
+            <ZoneSummary id={id} end={end} zones={zones} league={league} />
+            <div className="shot-chart"><ZoneCourt label={`${team.name}, ${end}, by zone`} zones={zones} league={league} hover={hover} onHover={setHover} /><ZoneList zones={zones} league={league} hover={hover} onHover={setHover} /></div>
+          </>
         )}
       </section>
       <section className="panel">
