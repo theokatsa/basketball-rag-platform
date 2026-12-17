@@ -1,6 +1,7 @@
 """Which team had the most players who did something in a season (live site, 2026-12-17).
 
     "Most qualified players to average at least 10 PPG on a team in a season"
+    "Which team had the most rookies averaging at least 10 points?"
     "Most players under age 25 with a double-double for a team"
 
 The structured query (StatQuery) ranks players or teams, but cannot count a team's players, so the model declined
@@ -8,7 +9,7 @@ these or answered one player's count (two hand-scored answers with 0). The condi
 averages ("10 PPG", "averaged 20 points"), an averaged double-double or triple-double (10 or more a game in two or
 three of points, rebounds, assists, steals, blocks), an age ("under 25", "teenager") and rookies. Every player counts
 for the team he ended the season with, and only qualified players count: the leaderboard's 58 games (in proportion
-to the games played so far in an unfinished season). "In a season" with no season named: every season held,
+to the games played so far in an unfinished season). No season named and no word for "now": every season held,
 each team's season on its own.
 """
 
@@ -23,7 +24,9 @@ from app.services import league_data as data
 from app.services.question_reader import Fact, Query, sum_players
 
 WANTED = re.compile(r"\b(?:most|how many|number of) (?:qualif\w+ )?players\b.{0,90}?\b(?:on|for|from|of) (?:a|one|the same|any|each|every) (?:single )?team\b"
-                    r"|\bteams? with the most (?:qualif\w+ )?players\b", re.I)
+                    r"|\bteams? with the most (?:qualif\w+ )?(?:players|rookies|teenagers)\b"
+                    r"|\b(?:which|what) teams? (?:had|has|have) the most (?:qualif\w+ )?(?:players|rookies|teenagers)\b"
+                    r"|\bmost (?:qualif\w+ )?(?:rookies|teenagers)\b.{0,90}?\b(?:on|for|from|of) (?:a|one|the same|any) (?:single )?team\b", re.I)
 STATS = {"ppg": "points", "points": "points", "pts": "points", "rpg": "reb", "rebounds": "reb", "boards": "reb", "apg": "ast", "assists": "ast",
          "spg": "stl", "steals": "stl", "bpg": "blk", "blocks": "blk", "minutes": "minutes", "mpg": "minutes"}
 WORDS = {"points": "points", "reb": "rebounds", "ast": "assists", "stl": "steals", "blk": "blocks", "minutes": "minutes"}
@@ -78,11 +81,12 @@ def _season_rows(db, averages, doubles, age, rookies) -> tuple[pd.DataFrame, int
     return out, games
 
 
-def answer(db, english: str, one_season_words: bool) -> Fact | None:
+def answer(db, english: str, every_season: bool, named: str | None = None) -> Fact | None:
+    """every_season: no season named and nothing meaning "now" (season_span._unnamed); named: the season the model read."""
     averages, doubles, age, rookies, words = _conditions(english)
     if not (averages or doubles):
         return None  # no condition read: the usual way answers it
-    seasons = [x for x in sorted(chat_seasons()[0]) if x <= scope().season] if one_season_words else [scope().season]
+    seasons = [named] if named else [x for x in sorted(chat_seasons()[0]) if x <= scope().season] if every_season else [scope().season]
     parts, minimum = [], {}
     for season in seasons:
         with use_scope(season):

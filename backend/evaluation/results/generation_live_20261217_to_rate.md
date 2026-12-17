@@ -19,7 +19,7 @@ A high-volume mark that highlights his exceptional ability to draw fouls as a pr
 - It sits comfortably above his 2024-25 mark of 8.8 and 2023-24 mark of 8.7 [1].
 - He shot 87.9% from the free-throw line during the 2025-26 season [2].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 2. who has the most assists since 2023
 
@@ -39,7 +39,7 @@ Answer: Nikola Jokić with 2121 total assists over the 2023-24 to 2025-26 season
 * The full list of top playmakers includes James Harden (1858), Cade Cunningham (1736), Luka Dončić (1599), and LeBron James (1596) [1].
 * Qualification required maintaining a pace of at least 58 games per season across the 2023-24 to 2025-26 span [1].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 3. Most rebounds in a single season
 
@@ -62,7 +62,7 @@ Sabonis is well clear of the rest, leading the next-closest total by 110 rebound
 - The database tracks totals from the 2023-24 to 2025-26 seasons.
 - Sabonis played 82 games that season, averaging 13.7 rebounds per game.
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 4. Who grabbed the most rebounds in a game in 2023-24?
 
@@ -83,7 +83,7 @@ Well clear of the rest, holding a five-rebound cushion over the next-best games 
 - Nurkić's 31 rebounds stand as the pinnacle on the glass for the entire 2023-24 regular season.
 - The 26-rebound nights by Sabonis and Drummond are solid efforts, but still trail significantly behind the leader.
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 5. Which team had the best defensive rating in 2024-25?
 
@@ -101,7 +101,7 @@ This was measured by the lowest defensive rating among teams in the 2024-25 regu
 - Los Angeles Clippers followed at 107.9 [1].
 - Boston Celtics and Houston Rockets rounded out the top group at 108.0 [1].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 6. Devin Booker vs Oklahoma City Thunder
 
@@ -119,7 +119,7 @@ He struggles against them, scoring 3.6 points fewer a game than his season avera
 - Earlier seasons: 2024-25 17.0; 2023-24 14.0 [1].
 - Averaged in 2 games against the Oklahoma City Thunder [1].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 1 Complete: 1 Clear: 2
 
 ## 7. Luka Doncic against the Boston Celtics
 
@@ -141,7 +141,7 @@ His other stats in that game: 5.0 rebounds, 3.0 assists, 0.0 steals, 1.0 blocks,
 - He averaged 33.5 points across his 64 games played [1, 2].
 - His previous averages against Boston were 34.0 points in 2024-25 and 35.0 points in 2023-24 [1].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 1 Complete: 1 Clear: 2
 
 ## 8. Most steals in any 10-game stretch
 
@@ -169,7 +169,7 @@ Next on the list:
 * Kris Dunn averaged 1.7 steals per game over the 2024-25 season [5].
 * Ausar Thompson averaged 2.0 steals per game over the 2025-26 season [6].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 9. Most made threes in a 3-game span
 
@@ -191,7 +191,7 @@ Answer: Stephen Curry, 2023-24 Golden State Warriors, 27 threes in 3 games in a 
 * Donte DiVincenzo shot 40.1% from three on 8.7 attempts for the season [5].
 * CJ McCollum shot 42.9% from three on 8.4 attempts for the season [6].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 10. Players with 40 points and 15 assists in a game
 
@@ -208,7 +208,7 @@ He is well clear of the rest, as nobody else is listed [1].
 - Only Nikola Jokić did it, making him the sole player on this list [1].
 - He accomplished this during a season where he averaged 27.7 points and 10.7 assists over 65 games [2].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 11. How many 35-point games did Anthony Edwards have in 2025-26?
 
@@ -222,7 +222,7 @@ Answer: Anthony Edwards had 19 games with at least 35 points in the game during 
 This was counted across the 61 games he played that season [2].
 A massive output for a high-volume scorer, given he crossed this mark in nearly a third of his appearances [1, 2].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 12. Team with the most players averaging 15 points per game in a season
 
@@ -253,7 +253,7 @@ This balanced firepower represents an elite offensive depth for these franchises
 * Nine additional team seasons also reached the mark of 4 players [1].
 * Several other notable squads closely trailed with 3 qualified players [1].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 13. Which team had the most rookies averaging at least 10 points?
 
@@ -264,7 +264,7 @@ Sources:
 
 Answer: The sources do not provide information on which team had the most rookies averaging at least 10 points.
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 0 Complete: 0 Clear: 0
 
 ## 14. Highest field goal percentage in a season, at least 500 attempts
 
@@ -290,7 +290,7 @@ A slim edge over the runner-up: 70.6% to 69.2% is close, not well clear of the r
 - Rudy Gobert posted 66.9% in 2024-25 and 66.1% in 2023-24 [1].
 - All listed players are centers who cleared the 500 attempt threshold [1, 2, 3, 4, 5, 6].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 15. Best free throw percentage this season among qualified players
 
@@ -314,7 +314,7 @@ He is well clear of the rest, with Stephen Curry second at 92.3% [1].
 - Desmond Bane shot 90.8% [1].
 - Nickeil Alexander-Walker and Derrick White both recorded 90.2% [1].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 16. Who are the top 5 shot blockers per game this season?
 
@@ -341,7 +341,7 @@ Mobley and Clingan are tied right behind them at 1.7 blocks per game [1].
 - Mobley played 65 games for Cleveland [5].
 - Clingan played 77 games for Portland [6].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 17. Most triple-doubles in a season
 
@@ -362,7 +362,7 @@ Answer: Nikola Jokić (2024-25, Denver Nuggets) and Nikola Jokić (2025-26, Denv
 - Dončić and Johnson round out the multi-season list [1].
 - Every entry represents an individual player-season total from 2023-24 through 2025-26 [1].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 18. What is the average age of players averaging 25 points per game this season?
 
@@ -378,7 +378,7 @@ Sources:
 
 Answer: The average age in the 2025-26 season of the 13 players averaging at least 25 points per game is 28.7 [1]. They are: Kevin Durant 37, Kawhi Leonard 35, Nikola Jokić 31, Devin Booker 29, Jaylen Brown 29, Jamal Murray 29, Jalen Brunson 29, Donovan Mitchell 29, Luka Dončić 27, Shai Gilgeous-Alexander 27, Tyrese Maxey 25, Anthony Edwards 24, Victor Wembanyama 22 [1]. Players qualified with at least 58 games played following the NBA.com leaderboard rule [1]. This is a seasoned group balancing elite veterans in their mid-to-late thirties with a dangerous wave of younger prime scorers.
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 19. Which teams scored at least 150 points in a game?
 
@@ -394,7 +394,7 @@ Answer: Philadelphia 76ers (2), Miami Heat (2), Utah Jazz (2), Atlanta Hawks (1)
 - The threshold is demanding, with only nine teams managing the feat.
 - It highlights high-powered offensive outbursts during the 2025-26 regular season.
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 20. Biggest win of the 2025-26 season
 
@@ -413,7 +413,7 @@ The leader is just one point clear of the next teams, the New York Knicks and De
 - Detroit Pistons +53 point difference at home against the Brooklyn Nets on 1 February 2026 [1]
 - Toronto Raptors +52 point difference at home against the Orlando Magic on 29 March 2026 [1]
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 21. Most wins by a team in a season since 2023
 
@@ -432,7 +432,7 @@ An elite mark, well clear of the rest with the Boston Celtics next at 181 wins [
 - The Denver Nuggets achieved 161 wins [1].
 - The Minnesota Timberwolves rounded out the top five with 154 wins [1].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 0 Complete: 0 Clear: 2
 
 ## 22. Lowest turnovers per game among point guards averaging 30 minutes
 
@@ -458,7 +458,7 @@ Vassell's mark is tied with Saddiq Bey at 0.9, holding a small advantage over Mi
 - DeMar DeRozan played 77 games averaging 31.2 minutes [5].
 - Payton Pritchard played 79 games averaging 32.3 minutes [6].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 1 Complete: 1 Clear: 2
 
 ## 23. Which game-winning shots were hit with under a second left this season?
 
@@ -477,7 +477,7 @@ Answer: Kawhi Leonard, 0.4 seconds left [1]; Giannis Antetokounmpo, 0.6 seconds 
 Counted from NBA.com's play-by-play as go-ahead field goals in the last 24 seconds after which the winning team never trailed or tied again [1].
 Clutch execution under pressure, all three coming with under a single second remaining on the game clock [1].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 24. Who made the most shots in the final 10 seconds of close games last season?
 
@@ -487,7 +487,7 @@ Sources:
 
 Answer: This statistic is not recorded in the database.
 
-Faithful: _ Complete: _ Clear: _   (not written by the model: score it, or leave it out)
+Faithful: 0 Complete: 0 Clear: 0   (not written by the model: score it, or leave it out)
 
 ## 25. longest made shots of the 2025-26 season
 
@@ -507,7 +507,7 @@ Answer: Jonathan Kuminga, 73 feet in the 2025-26 regular season. Next: Anthony B
 - Miles Bridges played 77 games for the Charlotte Hornets in 2025-26 [4].
 - Jamal Murray played 75 games for the Denver Nuggets in 2025-26 [5].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 26. Victor Wembanyama blocks per game each season
 
@@ -526,7 +526,7 @@ Counted across the listed seasons of his career.
 - He recorded 3.1 blocks per game in 64 games for the San Antonio Spurs during the 2025-26 season [2].
 - Opponents shot 11.0 percentage points worse than usual when guarded by him in 2025-26 [2].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 27. Did Cade Cunningham's assists go up from last season?
 
@@ -543,7 +543,7 @@ Answer: Cade Cunningham, 9.1 assists per game in 2024-25 and 9.9 in 2025-26 [1].
 * He played 64 games in the 2025-26 season [2].
 * This was counted over his total appearances for the Detroit Pistons [2].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 28. Most improved scorer from 2024-25 to 2025-26
 
@@ -564,7 +564,7 @@ It was counted for players who qualified with at least 58 games in 2024-25 and a
 Alexander-Walker is well clear of the rest, leading the second-place trio by 3.7 points per game.
 The difference between second and third is close: Jalen Duren rose by +7.7 (11.8 to 19.5) and Matas Buzelis rose by +7.7 (8.6 to 16.3) [1].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 29. Jalen Brunson points per game in March 2026
 
@@ -583,7 +583,7 @@ This is slightly down from his overall season average of 26.0 points, though sti
 - He averaged 35.0 minutes and 26.0 points overall that season [2].
 - His overall shooting was 46.7% from the field and 36.9% from three [2].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 30. How did the Knicks do on the second night of back-to-backs this season?
 
@@ -597,7 +597,7 @@ Answer: New York Knicks, 2025-26 regular season: 8-6 record on the second night 
 The team played 14 games, securing 8 wins and 6 losses while scoring 117.1 points and allowing 110.9 points per game [1].
 This solid performance is backed by a strong overall season record of 53-29 [1].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 31. Who is the better rebounder, Domantas Sabonis or Karl-Anthony Towns?
 
@@ -616,7 +616,7 @@ Answer: Karl-Anthony Towns is the better rebounder, with a small difference of 0
 - Karl-Anthony Towns achieved this average across 75 games, while Domantas Sabonis played 19 games [1, 2, 3].
 These numbers cannot show defense the box score misses, injuries, fit, contracts, the eye test.
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 32. Is Anthony Edwards a good three point shooter?
 
@@ -633,7 +633,7 @@ Answer: Yes, Anthony Edwards is a good three-point shooter.
 - His offensive score is 97 [1].
 These numbers cannot show shot quality, defensive contests, or the eye test.
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 33. Players who shot 50/40/90 in a season
 
@@ -656,7 +656,7 @@ Qualified players met NBA.com leaderboard rules requiring at least 300 field goa
 - Desmond Bane missed on both field goals (48.4%) and three-pointers (39.1%).
 - No player managed to hit all three required percentage thresholds.
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 1 Complete: 1 Clear: 2
 
 ## 34. At least 60 points in a game since 2023
 
@@ -679,7 +679,7 @@ Luka Dončić stands well clear of the rest as the only player with multiple suc
 * The list spans the 2023-24, 2024-25, and 2025-26 seasons [1].
 * No other players reached the 60-point mark in this span [1].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 35. Most points by a teenager in a game
 
@@ -700,7 +700,7 @@ Well clear of the rest, with his next-highest games at 49, 45, and 42 points, wh
 - In earlier seasons, the top single-game marks for teenagers were 32 points by Bub Carrington in 2024-25 and 44 points by GG Jackson in 2023-24 [1].
 - Both Flagg and Fears played at age 19 during the 2025-26 season [2, 3].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 1 Complete: 1 Clear: 2
 
 ## 36. Which center averaged the most assists in a season?
 
@@ -724,7 +724,7 @@ This is an elite mark, well clear of the rest, with his own previous seasons and
 - Alperen Sengun recorded 6.2 assists per game in 2025-26 for the Houston Rockets.
 - All qualifying seasons required appearing in at least 58 games.
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 37. Most double-doubles this season by a guard
 
@@ -749,7 +749,7 @@ Counted as the highest total among guards in the 2025-26 regular season [1].
 - Josh Giddey played 54 games for the Chicago Bulls in 2025-26 [5].
 - Amen Thompson played 79 games for the Houston Rockets in 2025-26 [6].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 38. What was Stephen Curry's best scoring game in 2024-25?
 
@@ -767,7 +767,7 @@ An elite mark, well clear of his season average of 24.5 points per game [2].
 - He accomplished this high-scoring game while averaging 32.2 minutes per game [2].
 - The game highlights his role as a high-volume scorer [2].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2
 
 ## 39. Which teams won the most games decided by 5 points or fewer this season?
 
@@ -778,7 +778,7 @@ Sources:
 
 Answer: The sources do not provide data on games decided by 5 points or fewer for the 2025-26 season.
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 0 Complete: 0 Clear: 0
 
 ## 40. Who are players similar to Tyrese Maxey?
 
@@ -806,4 +806,4 @@ These profiles were found by matching player season statistics to Maxey's 70-gam
 - CJ McCollum is well behind at 18.7 points per game [5].
 - Anthony Edwards matches the elite scoring output at 28.8 points [6].
 
-Faithful: _ Complete: _ Clear: _
+Faithful: 2 Complete: 2 Clear: 2

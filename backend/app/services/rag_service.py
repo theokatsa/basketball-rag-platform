@@ -630,7 +630,8 @@ def _answer_question(db: Session, question: str, season: str | None, limit: int,
             _step(f"Read as: “{reading.query.restated or english}”", _query_words(reading.query))
         if reader is None and game_runs.wanted(resolved) and (run_fact := game_runs.answer(db, resolved)):
             return _whole_fact(db, run_fact, resolved, question, season, limit, reading)
-        if reader is None and team_counts.wanted(resolved) and (counted := team_counts.answer(db, resolved, bool(season_span.ONE_SEASON_WORDS.search(resolved)))):
+        named = reading.query.season if reading.query is not None and reading.query.season in chat_seasons()[0] else None
+        if reader is None and team_counts.wanted(resolved) and (counted := team_counts.answer(db, resolved, not season_span.NOW_WORDS.search(resolved), named)):
             return _whole_fact(db, counted, resolved, question, season, limit, reading)
         if reading.query is not None and not reading.query.answerable and _held_postseason(reading.query):
             # The model declined "the playoffs" out of habit, yet named playoffs the database holds.
@@ -706,6 +707,28 @@ def _answer_question(db: Session, question: str, season: str | None, limit: int,
     return result | {"understood": understood, "reader": "rules", "reader_note": note, **_reading_info(reading), "signals": signals, "confidence": confidence(signals, result["provider"])}
 
 
+_CLOSE = re.compile(r"(?:decided|won|lost|settled|games?) (?:by|within) (\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten) (?:points? )?or (?:fewer|less)(?: points?)?"
+                    r"|within (\d{1,2}|one|two|three|four|five) points?", re.I)
+
+
+def _close_margin(s: StatQuery, english: str) -> StatQuery:
+    """"Which teams won the most games decided by 5 points or fewer": the model kept the wins and dropped the margin
+    (a hand-scored answer, 2026-12-17). Wins by 1 to N points are counted as games (query_executor.counted_games)."""
+    m = _CLOSE.search(english)
+    other = [c for c in s.conditions if c.stat not in ("close", "margin")]  # the model's own try at the margin is replaced
+    if not m or s.entity != "team" or other or s.measure is None or s.measure.stat not in ("wins", "losses"):
+        return s
+    words = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+    n = words.get((m[1] or m[2]).lower()) or int(m[1] or m[2])
+    lost = s.measure.stat == "losses" or bool(re.search(r"\blost\b|\blosses\b|\blosing\b", english, re.I))
+    band = [{"stat": "margin", "basis": "in_game", "op": "<=", "value": -1.0}, {"stat": "margin", "basis": "in_game", "op": ">=", "value": float(-n)}] if lost else \
+           [{"stat": "margin", "basis": "in_game", "op": ">=", "value": 1.0}, {"stat": "margin", "basis": "in_game", "op": "<=", "value": float(n)}]
+    return StatQuery.model_validate({**s.model_dump(), "topic": "game_count", "measure": None, "won": None, "conditions": band})  # the band says won or lost
+
+
+_ROLE_WORDS = re.compile(r"\b(?:point|shooting|combo) guards?\b|\b(?:small|power|stretch) forwards?\b|\bwings?\b|\bbig men\b", re.I)
+
+
 def _whole_fact(db: Session, fact, resolved: str, question: str, season: str | None, limit: int, reading) -> dict:
     """An answer calculated outside the structured query (team_counts.py), on the live site."""
     _step("Counting it from the box scores of " + fact.plan[0].removeprefix("Seasons: ").split(",")[0], fact.plan)
@@ -761,7 +784,10 @@ def _from_query(db: Session, s: StatQuery, question: str, season: str | None, li
     started = time.perf_counter()
     if s.topic == "opinion":
         return _opinion(db, s, question, season, limit, reader, reading, started)
-    _step("Calculating it from the box scores" + (" of every season named" if _across(s) else " of every season, each counted on its own" if season_span.best_season_wanted(s, to_english(question)) else f" of {scope().label}"))
+    s = _close_margin(s, to_english(question))
+    if season_span.every_game_wanted(s, to_english(question)):  # single games, no season named: every season held
+        s = s.model_copy(update={"span": "all"})
+    _step("Calculating it from the box scores" + (" of every season, each counted on its own" if season_span.best_season_wanted(s, to_english(question)) else " of every season named" if _across(s) else f" of {scope().label}"))
     both = False
     best = season_span.best_season_wanted(s, to_english(question))
     if best and season_span.three_readings_wanted(s, to_english(question)):  # "most points in a season": total, average or one game?
@@ -779,6 +805,10 @@ def _from_query(db: Session, s: StatQuery, question: str, season: str | None, li
         both = reader == "llm" and _both_sides(to_english(question), s)
         fact = _players_and_teams(db, s) if both else _one_side(db, s)
         agree = _agreement(db, question, season, fact) if reader == "llm" else None
+    if _ROLE_WORDS.search(to_english(question)) and s.positions:  # the database holds guard, forward and center only
+        fact.plan = [*fact.plan, "Positions: the database lists guards, forwards and centers only (no point guard or small forward), so the question's position is read as "
+                     + " and ".join(p.lower() + "s" for p in s.positions) + ", including players listed at two positions"]
+        fact.detail = (fact.detail + " " if fact.detail else "") + f"Positions are recorded as guard, forward or center only, so this counts all {' and '.join(p.lower() + 's' for p in s.positions)}."
     understood = f"{s.restated or question} (players and teams)" if both else s.restated or question
     result = _answer(db, understood, season, limit, question, fact=fact, started=started)
     if best:

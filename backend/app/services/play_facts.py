@@ -30,7 +30,8 @@ SHOT_TOPICS = {
     "last_shot": r"(?:last|final) (?:shots?|baskets?|buckets?|field goals?|looks?|attempts?)(?! of the (?:season|year))|took the (?:last|final) shot",
     "longest": r"longest (?:made )?(?:shots?|threes?|3s?|baskets?|field goals?|jumpers?|buckets?)|deepest (?:shots?|threes?|3s?)|half[- ]?court(?: shots?| heaves?| threes?| buzzer[- ]?beaters?)?|heaves?|from (?:the )?logo|logo (?:shots?|threes?)",
     "late": (r"closest to the (?:final |end of the |game[- ]ending )?(?:buzzer|horn|end of (?:the )?(?:game|quarter|regulation))|(?:latest|last[- ]second|final[- ]seconds?) (?:made )?(?:shots?|baskets?|buckets?|threes?|3s?|makes?|field goals?|jumpers?)"
-             r"|(?:least|fewest seconds|less) time (?:left|remaining|on the clock)|clutchest (?:shots?|baskets?|buckets?|threes?|3s?|makes?|jumpers?|plays?)|latest in the (?:game|quarter)"),
+             r"|(?:least|fewest seconds|less) time (?:left|remaining|on the clock)|clutchest (?:shots?|baskets?|buckets?|threes?|3s?|makes?|jumpers?|plays?)|latest in the (?:game|quarter)"
+             r"|\b(?:\d+|one|two|three|four|five|ten) (?:seconds?|minutes?) of (?:close |tight |clutch )?(?:games?|regulation|the fourth)"),  # "final" may be blanked (the Finals)
     "and_one": r"and[- ]?ones?|and[- ]1s?|(?:three|four|3|4)[- ]point plays?",
     "first": r"first (?:basket|bucket|points?|field goal|shot made|score)s? of (?:the|a|each|every|their) (?:game|season|night|nba season|regular season)|opening (?:basket|bucket)s?|scored (?:the )?first (?:basket|points?)",
 }
@@ -294,12 +295,20 @@ def _shots(db, q: Query, found: list[str], rows: pd.DataFrame, flow: pd.DataFram
             if not period_words:  # "the final buzzer": the end of the game, the fourth quarter or the last overtime
                 keep = keep[keep.period == keep.last_period]
                 period_words = " to end the game"
-            if has(r"clutch", low):  # the NBA's clutch: within five points, here the score just before the shot
+            if m := re.search(r"\b(\d+|one|two|three|four|five|ten)\s*(seconds?|minutes?) of\b", low):  # "in the final 10 seconds of close games"
+                n = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "ten": 10}.get(m[1]) or int(m[1])
+                seconds, window_words = float(n * (60 if m[2].startswith("minute") else 1)), f"{n} {m[2].rstrip('s')}{'s' if n > 1 else ''}"
+                keep = keep[keep.seconds <= seconds]
+                period_words = f" in the last {window_words} of the game"
+                title.append("made shots")
+                notes.append(f"Made field goals with {window_words} or less left in the fourth quarter or the last overtime.")
+            if has(r"clutch|close (?:games?|ones?)|tight games?", low):  # the NBA's clutch: within five points, here the score just before the shot
                 keep = keep[(keep.own_before - keep.opp_before).abs() <= 5]
                 notes.append("Clutch here: the score was within five points just before the shot.")
             decisive = keep.for_good | keep.forced_ot | keep.go_ahead | keep.tying
             keep = keep.assign(_minor=~decisive).sort_values(["seconds", "_minor", "date"]).drop(columns="_minor")
-            title.append("shots closest to the buzzer")
+            if "made shots" not in title:
+                title.append("shots closest to the buzzer")
         elif topic == "and_one":
             keep = keep[keep.and_one]
             if has(r"four[- ]point plays?|4[- ]point plays?", low):
@@ -310,7 +319,8 @@ def _shots(db, q: Query, found: list[str], rows: pd.DataFrame, flow: pd.DataFram
         elif topic == "first":
             keep = keep[keep.first_fg]
             title.append("first baskets")
-        notes.insert(0, DEFINITIONS[topic].replace("{window}", window_words or "24 seconds"))
+        if not (topic == "late" and "made shots" in title):  # a window of seconds: its own definition, given above
+            notes.insert(0, DEFINITIONS[topic].replace("{window}", window_words or "24 seconds"))
     if "longest" not in found and "last_shot" not in found:
         keep = keep[keep.made]
     keep = keep.sort_values(["date", "start", "game_id", "n"]) if "longest" not in found and "late" not in found else keep
@@ -322,7 +332,7 @@ def _shots(db, q: Query, found: list[str], rows: pd.DataFrame, flow: pd.DataFram
         first_day = keep[keep.date == keep.date.min()]  # the first game of that stretch; on a day of several, the first to tip off
         keep = first_day.sort_values(["start", "game_id", "n"]).head(1) if first_day["start"].notna().any() else first_day.head(1)
         return _list(keep, lines, f"The first basket{where} of {_label()}", q, detail + " The first game is the one that tipped off first.", plan, single=True)
-    if "late" in found and len(keep) and not has(r"how many|number of", low):
+    if "late" in found and len(keep) and not has(r"how many|number of|\bmost\b|leaders?|\bleads?\b", low):  # "who made the most": counted below
         top = keep.head(_how_many(low, 5))
         at_zero = keep[keep.seconds <= 0]
         if len(at_zero) > len(top):  # more shots went in as time expired than are listed: they are all equally close

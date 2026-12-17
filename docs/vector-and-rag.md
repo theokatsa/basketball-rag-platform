@@ -1832,4 +1832,48 @@ game-winners, judgements. Each was compared with the frozen fourth set by text s
 The automatic owner check does not fit the new answers: they name the season and the team right after a player
 ("Shai Gilgeous-Alexander (2024-25, Oklahoma City Thunder): 36 steals"), and the check gives a number to the
 nearest name, so most of its 16 flags are the team's name or the "58 games" minimum, not a wrong owner. The hand
-scores of `generation_live_20261217_to_rate.md` (faithful, complete, clear) decide it; they are still to be given.
+scores of `generation_live_20261217_to_rate.md` (faithful, complete, clear) decide it.
+
+Hand scores (the author, 2026-12-17), against the first sample (32.4):
+
+| Mean (0-2) | First sample: 40, writer 1, the third set's questions | Second sample: 40 fresh questions, the writer of 32.7, live site |
+|---|---|---|
+| Faithful | 1.25 (0 / 1 / 2: 3 / 24 / 13) | 1.68 (4 / 5 / 31) |
+| Complete | 1.05 (4 / 30 / 6) | 1.68 (4 / 5 / 31) |
+| Clear | 1.80 (3 / 2 / 35) | 1.85 (3 / 0 / 37) |
+
+Without the declined question 24 (scored 0 / 0 / 0) the second sample is 1.72 / 1.72 / 1.90. The two samples differ
+in questions and in mode (the first pinned to 2024-25, the second every season held), so the rise is the writer, the
+live-only calculations and the questions together, not the writer alone. 31 of 40 got 2 / 2 / 2. The lower scores
+are again about which seasons were searched (6, 7, 21, 22, 33, 35: one season, or three added up, where one season
+of any was meant) and four questions the system could not answer (13 rookies per team, 24 the last seconds of close
+games, 39 games won by 1-5 points, all 0).
+
+### 32.9 What the second sample changed (2026-12-17)
+
+The author's notes on the second sample (32.8), turned into changes on the live site. These questions are not used
+again to measure: a third sample would need fresh questions.
+
+- **No season named means every season held** (`season_span._unnamed`, `best_season_wanted`, `every_game_wanted`),
+  unless a word means now ("this season", "currently", "leads", "so far", "recent"...). Rankings and lists of season
+  numbers are ranked over every season of a player or team (22, 33: "players who shot 50/40/90", listing every season
+  that did, or each season's closest); single games over every game held (35); "in a season since 2023" is one
+  season of those, not the seasons added up (21). Before, the current season alone was answered.
+- **A player against a team with no season named** (6, 7): the current season against his averages as before, then
+  the head-to-head of each season held and all of them together.
+- **Totals need no games minimum:** the 58-games note now appears only for averages, also in the steps the writer
+  sees ("at least 58 games a season for averages" was shown for total wins and total assists).
+- **Rookies or teenagers per team** (13): `team_counts.py` reads "which team had the most rookies averaging 10
+  points"; rookies are each season's own (experience 1 in that season: Wembanyama 2023-24, Castle 2024-25, Flagg
+  2025-26). A season the model named is kept.
+- **Made shots in the last N seconds of close games** (24, `play_facts`): counted per player from the play-by-play,
+  in the last N seconds of the fourth quarter or the last overtime, the score within five before the shot. "Final" is
+  blanked by the reader as "the Finals", so the words matched are "N seconds of (close) games". 2024-25: Jamal
+  Murray 5, Trae Young 4.
+- **Games won or lost by N points or fewer** (39, `rag_service._close_margin`): the model kept the wins and dropped
+  the margin; now wins by 1 to N points are counted as games (Magic 2025-26, 19 wins by 1 to 5 points).
+- **Point guards, small forwards**: the database records guard, forward and center only; the answer now says that
+  "point guards" were read as all guards (22 listed Saddiq Bey, a forward-guard).
+
+Checks: 167 unit tests pass; with the word-matching reader the third set (24 of 91, 38 of 137 declined) and the
+comparison set (114 of 148) are unchanged (`check2_*_20261217`), so the pinned evaluation is not touched.

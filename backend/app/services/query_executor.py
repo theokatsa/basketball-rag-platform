@@ -103,11 +103,24 @@ def _condition_words(c, entity: str) -> str:
         return "a " + metric.label.lower()[:-1]  # "a triple-double"
     if c.basis == "in_game" and metric.key == "margin" and (c.op in ("<=", "<") and c.value < 0 or c.op in (">=", ">") and c.value > 0):
         return f"{'a loss' if c.value < 0 else 'a win'} by {abs(c.value):g} or more points"  # not "at most -20 point difference"
+    if c.basis == "in_game" and metric.key == "margin" and (c.op in ("<=", "<") and c.value > 0 or c.op in (">=", ">") and c.value < 0):
+        return f"a margin of {abs(c.value):g} points or fewer"
     if c.basis == "in_game":
         return f"{OP_WORDS[c.op]} {metric.show(c.value) if metric.key == 'height' else f'{c.value:g}'} {_unit(metric)} in the game"
     value = metric.show(c.value) if metric.key in ("height", "weight") else f"{c.value:g}{metric.suffix}"
     label = metric.label.lower() if metric.total is None or c.basis not in ("per_game", "total") or metric.key in COUNTS else _label(metric, [], c.basis)
     return f"{OP_WORDS[c.op]} {value} {label}"
+
+
+def conditions_words(conditions, entity: str) -> str:
+    """The conditions in words; a band of margins reads as one ("a win by 1 to 5 points")."""
+    margins = [c for c in conditions if c.stat == "margin" and c.basis == "in_game"]
+    if len(margins) == 2:
+        low, high = sorted(c.value for c in margins)
+        if low > 0 or high < 0:
+            band = f"a {'win' if low > 0 else 'loss'} by {abs(low if low > 0 else high):g} to {abs(high if low > 0 else low):g} points"
+            return " and ".join([band, *(_condition_words(c, entity) for c in conditions if c not in margins)])
+    return " and ".join(_condition_words(c, entity) for c in conditions)
 
 
 def _clean(values) -> pd.Series:
@@ -401,6 +414,36 @@ def _against_line(db, s: StatQuery, frame: pd.DataFrame, ids: list[int], names: 
         out.append(f" In {games} {'game' if games == 1 else 'games'} {' '.join(_slice(db, s).scope) or 'against them'}, {n} averaged {line(there)}."
                    f" His season: {line(whole)}. That is {abs(gap):.1f} points {'more' if gap >= 0 else 'fewer'} a game than his season average ({verdict}),"
                    f" shooting {abs(shooting):.1f} percentage points {'better' if shooting >= 0 else 'worse'} from the field.")
+    if s.season is None:  # no season named: the head-to-head of every season held, then all of them together
+        out.append(_against_seasons(db, s, ids, names))
+    return "".join(out)
+
+
+def _against_seasons(db, s: StatQuery, ids: list[int], names: list[str]) -> str:
+    from app.core.scope import chat_seasons, use_scope
+    held = [x for x in sorted(chat_seasons()[0]) if x <= scope().season]
+    if len(held) < 2:
+        return ""
+    out = []
+    for i, n in zip(ids, names):
+        rows = []
+        for season in held:
+            with use_scope(season):
+                try:
+                    there = _season_frame(db, s, _slice(db, s))
+                except QueryError:
+                    continue
+            if i in there.index and there.loc[i, "gp"]:
+                rows.append((season, there.loc[i]))
+        if len(rows) < 2:
+            continue
+        def line(r) -> str:
+            gp = r["gp"]
+            fg = f", {100 * r['fgm'] / r['fga']:.1f}% from the field" if r["fga"] else ""
+            return f"{int(gp)} {'game' if gp == 1 else 'games'}, {r['points'] / gp:.1f} points, {r['reb'] / gp:.1f} rebounds, {r['ast'] / gp:.1f} assists{fg}"
+        total = pd.concat([r[["gp", "points", "reb", "ast", "fgm", "fga"]].astype(float) for _, r in rows], axis=1).sum(axis=1)  # the counting columns add up
+        out.append(f" {n} against them, season by season: " + "; ".join(f"{season}: {line(r)}" for season, r in rows)
+                   + f". All {len(rows)} seasons together: {line(total)}.")
     return "".join(out)
 
 
@@ -569,7 +612,7 @@ def _games(db, s: StatQuery, q: Query, rows: pd.DataFrame | None = None, where_w
     plan_measure = None
 
     if s.topic == "game_count":
-        conditions = " and ".join(_condition_words(c, entity) for c in s.conditions) or "any condition"
+        conditions = conditions_words(s.conditions, entity) or "any condition"
         counts = rows.groupby(key).size()
         plan = _describe(s, q, group, "games that meet the conditions", [], names)
         if ids:

@@ -24,7 +24,7 @@ from app.services import league_data as data
 from app.services import query_executor as qx
 from app.services.query_executor import QueryError
 from app.services.question_reader import Fact, Query
-from app.services.stat_query import StatQuery
+from app.services.stat_query import Measure, StatQuery
 
 ADDED_UP = ["minutes", "points", "fgm", "fga", "tpm", "tpa", "ftm", "fta", "oreb", "dreb", "reb", "ast", "stl", "blk", "tov", "pf", "plus_minus", "game_score", "double_doubles", "triple_doubles", "gp"]
 TEAM_ADDED_UP = [*[c for c in data.SUMS], *[f"a_{c}" for c in data.SUMS], "margin", "won", "gp", "close_games", "close_wins"]
@@ -169,7 +169,8 @@ def _all(db, s: StatQuery, seasons: list[str]) -> Fact:
     fact.title = f"{fact.title}, {words} added up" if single.topic == "season" else f"{fact.title}, {words}"
     lead = fact.answer[:4]
     fact.answer = f"Over {words}: {fact.answer[0].lower() + fact.answer[1:] if lead in ('The ', 'Ther') else fact.answer}"
-    fact.plan = [f"Seasons: {words}, added up" + (" (at least 58 games a season for averages)" if single.topic == "season" else ""), *fact.plan]
+    averaged = single.topic == "season" and single.measure is not None and single.measure.basis != "total"  # totals need no minimum of games
+    fact.plan = [f"Seasons: {words}, added up" + (" (at least 58 games a season for averages)" if averaged else ""), *fact.plan]
     return fact
 
 
@@ -320,16 +321,39 @@ ONE_SEASON_WORDS = re.compile(r"\b(?:in|during|for|over|of) (?:a|any|one|a singl
 ADDED_UP_WORDS = re.compile(r"\b(?:over|across|in|during) (?:the |these |those |all |his |her |their )?(?:last |past )?(?:\w+ )?seasons\b|\bcareer\b|\bsince\b|\bcombined\b|\bin total\b|\badded up\b", re.I)
 
 
+# No season named and no word for "now": every season held is searched (the author's rule after the second hand-scored
+# sample, 2026-12-17: "Booker vs the Thunder", "players who shot 50/40/90", "most points by a teenager in a game").
+NOW_WORDS = re.compile(r"\bthis (?:season|year)\b|\bcurrent(?:ly)?\b|\bright now\b|\bso far\b|\blead(?:s|ing)?\b|\bleaders?\b|\btoday\b|\btonight\b"
+                       r"|\blately\b|\brecent(?:ly)?\b|\bthese days\b|\blast \d+ games\b|\bnow\b", re.I)
+
+
+def _unnamed(s: StatQuery, english: str) -> bool:
+    """No season named (the words or the model), nothing that means the current one."""
+    return (len(chat_seasons()[0]) > 1 and s.season is None and not s.dates and not s.last_games and not s.months
+            and not NOW_WORDS.search(english))
+
+
 def best_season_wanted(s: StatQuery, english: str) -> bool:
-    # span "all" too: the model sometimes adds the seasons up for "in a season", which the words rule out
-    added_up = s.span == "all" and not ADDED_UP_WORDS.search(english)
-    return (len(chat_seasons()[0]) > 1 and (s.span == "one" and not s.seasons or added_up) and s.season is None and not s.dates and not s.last_games
-            and s.topic in ("season", "game_count") and s.operation == "rank" and bool(ONE_SEASON_WORDS.search(english)))
+    """Season numbers ranked or listed over every season held, one season of a player or team a row."""
+    one = s.span == "one" and not s.seasons
+    # span "all" with "in a season": one season of any, not the seasons added up ("most wins in a season since 2023")
+    all_but_one = s.span == "all" and (bool(ONE_SEASON_WORDS.search(english)) or not ADDED_UP_WORDS.search(english))
+    ranked = s.operation == "rank" and not (s.players or s.teams)
+    listed = s.operation in ("list", "count") and bool(s.conditions) and not (s.players or s.teams)
+    return (one or all_but_one) and _unnamed(s, english) and s.topic in ("season", "game_count") and (ranked or listed)
+
+
+def every_game_wanted(s: StatQuery, english: str) -> bool:
+    """Single games over every season held ("most points by a teenager in a game")."""
+    return s.span == "one" and not s.seasons and _unnamed(s, english) and s.topic == "single_game" and s.operation == "rank" and not (s.players or s.teams)
 
 
 def best_season(db, s: StatQuery) -> Fact:
     single = qx.counted_games(_one(s))
-    seasons = seasons_of(single.model_copy(update={"span": "all"}))
+    seasons = seasons_of(s.model_copy(update={"span": "all", "season": None}))  # "since 2023": the seasons the model named
+    if single.measure is None and single.topic == "season" and single.conditions:  # a list by its conditions: the first one's number
+        c = single.conditions[0]
+        single = single.model_copy(update={"measure": Measure(stat=c.stat, basis="per_game" if c.basis == "in_game" else c.basis)})
     entity, key = single.entity, ("player_id" if single.entity == "player" else "team")
     parts, label, show, notes, plan = [], None, None, [], []
     for season in seasons:
@@ -364,16 +388,42 @@ def best_season(db, s: StatQuery) -> Fact:
                     continue
                 counts = rows.groupby(key).size()
                 first = rows.drop_duplicates(key).set_index(key)
-                label = "games with " + (" and ".join(qx._condition_words(c, entity) for c in single.conditions) or "any condition") + (f" {' '.join(q.scope)}" if q.scope else "")
+                label = "games with " + (qx.conditions_words(single.conditions, entity) or "any condition") + (f" {' '.join(q.scope)}" if q.scope else "")
                 show = lambda v: f"{int(v)}"  # noqa: E731
                 part = pd.DataFrame({"value": counts, "name": first["full_name"].reindex(counts.index),
                                      "club": [teams.get(first.loc[i, "team"], "") if entity == "player" and "team" in first else "" for i in counts.index], "minutes": 0})
             parts.append(part.assign(season=season, id=part.index))
     words = _words(seasons, s.season_type)
+    conditions = " and ".join(qx._condition_words(c, entity) for c in single.conditions)
     if not parts:
+        if single.operation in ("list", "count") and conditions:
+            closest = []
+            for season in reversed(seasons):  # each season's closest, as one season's answer gives it (query_executor._closest_season)
+                with use_scope(season, s.season_type):
+                    try:
+                        said = qx.run(db, single).answer
+                    except QueryError:
+                        continue
+                if "Closest: " in said:
+                    closest.append(f"{season}: " + said.split("Closest: ", 1)[1].split(" Qualified:")[0].rstrip("."))
+            return Fact(f"Seasons with {conditions}, {words}", f"No {'player' if entity == 'player' else 'team'} had a season with {conditions} in {words}."
+                        + (" Closest, by season: " + "; ".join(closest) + "." if closest else ""), "",
+                        plan=[f"Seasons: {words}, each season on its own"])
         raise QueryError(f"Nothing matches in any season from {words}.")
     every = pd.concat(parts, ignore_index=True).dropna(subset=["value"])
     every = every.sort_values(["value", "minutes"], ascending=[single.order != "highest", False]).reset_index(drop=True)
+    if single.operation in ("list", "count"):
+        who = lambda r: f"{r['name']} ({r['season']}{', ' + r['club'] if r['club'] else ''})"  # noqa: E731
+        listed = every.head(qx.LISTED)
+        answer = (f"{len(every)} {'player' if entity == 'player' else 'team'} seasons with {conditions} in {words}: "
+                  + ", ".join(f"{who(r)} {show(r['value'])}" for _, r in listed.iterrows()) + (f" and {len(every) - len(listed)} more" if len(every) > len(listed) else "") + ".")
+        table = {"columns": ["#", "Player" if entity == "player" else "Team", "Season", *(["Team"] if entity == "player" else []), label],
+                 "rows": [[k, r["name"], r["season"], *([r["club"]] if entity == "player" else []), show(r["value"])] for k, (_, r) in enumerate(listed.head(25).iterrows(), 1)]}
+        pairs = list(dict.fromkeys((int(r["id"]), r["season"]) for _, r in listed.iterrows()))[:12]
+        detail = ("Qualified in each season: " + ", ".join(notes) + " (NBA.com leaderboard rule).") if notes else ""
+        return Fact(f"Seasons with {conditions}, {words}", answer, detail, "league", [i for i, _ in pairs] if entity == "player" else [], [i for i, _ in pairs] if entity == "team" else [],
+                    table, [f"Seasons: {words}, each season of a {'player' if entity == 'player' else 'team'} counted on its own", f"Kept: {conditions}"],
+                    id_seasons=[x for _, x in pairs] if entity == "player" else None)
     side = "most" if single.topic == "game_count" else ("highest" if single.order == "highest" else "lowest")
     top = every.iloc[0]
     tied = every[every["value"] == top["value"]]
@@ -416,8 +466,9 @@ def three_readings(db, s: StatQuery) -> Fact:
     total = best_season(db, s.model_copy(update={"measure": s.measure.model_copy(update={"basis": "total"}), "limit": 3}))
     average = best_season(db, s.model_copy(update={"measure": s.measure.model_copy(update={"basis": "per_game"}), "limit": 3}))
     game = run(db, s.model_copy(update={"topic": "single_game", "span": "all", "seasons": [], "measure": s.measure.model_copy(update={"basis": "per_game"}), "limit": 3}))
-    answer = (f"\"In a season\" can be read three ways. Season total: {total.answer} Season average: {average.answer} Single game: {game.answer}")
+    rule = f" ({average.detail.removeprefix('Qualified in each season: ').rstrip('.')}; totals and single games need no minimum.)" if average.detail else ""
+    answer = (f"\"In a season\" can be read three ways. Season total: {total.answer} Season average: {average.answer}{rule} Single game: {game.answer}")
     plan = [total.plan[0], "Read three ways, as the question does not say which: the season total, the season average and the best single game", *total.plan[1:]]
     pairs = list(dict.fromkeys([*zip(total.player_ids, total.id_seasons or []), *zip(average.player_ids, average.id_seasons or [])]))[:12]
-    return Fact(f"{s.measure.stat.title()} in a season, read three ways", answer, " ".join(x for x in (total.detail, average.detail) if x), "league",
+    return Fact(f"{s.measure.stat.title()} in a season, read three ways", answer, total.detail, "league",
                 [i for i, _ in pairs], [], total.table, plan, id_seasons=[x for _, x in pairs])
