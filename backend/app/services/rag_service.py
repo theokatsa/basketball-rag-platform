@@ -660,6 +660,10 @@ def _answer_question(db: Session, question: str, season: str | None, limit: int,
                 and (versus := versus_query(db, resolved)) is not None:
             _step("Read from the words: one team against another, their games", ["The model did not read it as a head-to-head."])
             reading.query = versus
+        if reader is None and reading.query is not None and (nearest := nearest_query(db, resolved, reading.query)) is not None:
+            # "who matches Booker's FGA?": read as an opinion, or as "exactly 0 shots" (a demo question, 2026-12-17)
+            _step("Read from the words: the players closest to one player in one statistic", ["The language model has no way to say “closest to his value”, so the platform orders everyone by the distance from it."])
+            reading.query = nearest
         if reader is None and reading.query is not None and reading.query.answerable and reading.query.season is not None and not reading.query.seasons \
                 and (since := re.search(r"\bsince (?:the )?(20\d\d)\b", resolved, re.I)):
             # "the best rookie season since 2023": the model named 2023-24 alone; every held season from then on is meant
@@ -823,6 +827,27 @@ def versus_query(db, english: str) -> StatQuery | None:
                                      "measure": {"stat": "wins", "basis": "total"}, "operation": "value"})  # "wins", not "win percentage (1.000)"
 
 
+NEAREST_LABEL = "Players closest to "
+
+
+def nearest_query(db, english: str, s: StatQuery) -> StatQuery | None:
+    """"Who matches Booker's FGA?", "who is closest to Jokic in rebounds?": one player, one named statistic, and words
+    for "closest to his value" (query_executor.NEAREST). The query query_executor.nearest_value answers, or None."""
+    if s.measure is None or s.measure.plus or s.measure.divide_by or not query_executor.NEAREST.search(english) \
+            or not query_executor._stat_named(s.model_copy(update={"restated": english})):
+        return None
+    names = s.players
+    if len(names) != 1:
+        from app.services.history_service import everyone
+        from app.services.query_planner import find_players
+        names = [p["full_name"] for p in find_players(english, everyone(db).to_dict("records"), limit=2)]
+    if len(names) != 1:
+        return None
+    stat = s.measure.stat.replace("_", " ")
+    return s.model_copy(update={"answerable": True, "reason": None, "topic": "season", "entity": "player", "players": names, "teams": [],
+                                "conditions": [], "operation": "list", "restated": f"{NEAREST_LABEL}{names[0]} in {stat} ({s.measure.basis.replace('_', ' ')})"})
+
+
 _ROLE_WORDS = re.compile(r"\b(?:point|shooting|combo) guards?\b|\b(?:small|power|stretch) forwards?\b|\bwings?\b|\bbig men\b", re.I)
 
 
@@ -888,7 +913,11 @@ def _from_query(db: Session, s: StatQuery, question: str, season: str | None, li
     both = False
     best = season_span.best_season_wanted(s, to_english(question))
     split = query_executor.home_away(db, s) if query_executor.HOME_AWAY.search(to_english(question)) else None
-    if split is not None:  # "at home versus away": both sides, whatever single statistic the model picked
+    nearest = query_executor.nearest_value(db, s) if split is None and (s.restated or "").startswith(NEAREST_LABEL) else None
+    if nearest is not None:  # "who matches Booker's FGA?" (nearest_query)
+        fact, best = nearest, False
+        agree = None
+    elif split is not None:  # "at home versus away": both sides, whatever single statistic the model picked
         fact, best = split, False
         agree = None
     elif best and season_span.three_readings_wanted(s, to_english(question)):  # "most points in a season": total, average or one game?

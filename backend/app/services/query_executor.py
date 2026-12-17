@@ -486,7 +486,49 @@ def home_away(db, s: StatQuery) -> Fact | None:
                 [f"{'Players' if entity == 'player' else 'Teams'}: " + ", ".join(p["full_name"] for p in found), "Games: at home, then on the road, side by side"])
 
 
-STAT_HINTS = {"points": r"point|scor|ppg", "rebounds": r"rebound|boards|rpg", "assists": r"assist|dimes|apg|playmak", "steals": r"steal",
+NEAREST = re.compile(r"\bwho(?:'s| is)?\b.{0,20}\b(?:match(?:es|ing)?|equals?|mirrors?)\b|\b(?:closest|nearest|similar|same|comparable|close)\b.{0,40}?\b(?:to|as|with)\b", re.I)
+
+
+def nearest_value(db, s: StatQuery, limit: int = 8) -> Fact | None:
+    """"Who matches Booker's FGA?": the players whose value of one statistic is closest to one player's (a demo
+    question, 2026-12-17; the model read it as an opinion, or as "exactly 0" or "exactly 18 shots", and found no one).
+    Everyone who qualifies for the leaderboard of that statistic, ordered by the distance from his value."""
+    if s.measure is None or len(s.players) != 1:
+        return None
+    pid = _players(db, s.players)[0]["player_id"]
+    base = s.model_copy(update={"entity": "player", "topic": "season", "operation": "list", "players": [], "conditions": []})
+    everyone, frame_all, measure, _ = season_values(db, base, minimums=False)
+    if pid not in everyone.index or pd.isna(everyone.get(pid)):
+        return None
+    target = float(everyone[pid])
+    values, frame, _, notes = season_values(db, base)
+    gap = (values.drop(pid, errors="ignore").dropna() - target).abs().sort_values(kind="stable")[:limit]
+    if gap.empty:
+        return None
+    who = _name(frame_all, pid)
+    clubs = data.team_list(db)["full_name"]
+    team = lambda k: str(clubs.get(frame_all.loc[k, "team"], "")) if "team" in frame_all else ""  # noqa: E731
+
+    def diff(k) -> str:  # from the numbers as shown, so 26.0 against 26.1 is never "the same"
+        digits = max(measure.digits, 1)
+        d = round(float(values[k]), digits) - round(target, digits)
+        if round(d, digits) == 0:
+            return "the same"
+        word = ("higher" if d > 0 else "lower") if measure.suffix == "%" or measure.metric.signed else ("more" if d > 0 else "fewer")
+        return f"{abs(d):.{digits}f} {word}"
+    lines = [f"{_name(frame, k)}{f' ({team(k)})' if team(k) else ''} {measure.show(values[k])} ({diff(k)})" for k in gap.index]
+    q = _slice(db, base)
+    answer = (f"{who}: {measure.show(target)} {measure.label} ({' '.join(q.scope) or data.season_name(db)}). Closest to him, of the players who qualify: "
+              + "; ".join(lines) + ".")
+    rows = [[who + " (asked)", team(pid), measure.show(target), ""]] + [[_name(frame, k), team(k), measure.show(values[k]), diff(k)] for k in gap.index]
+    table = {"columns": ["Player", "Team", measure.label[:1].upper() + measure.label[1:], "Difference"], "rows": rows}
+    return Fact(f"Closest to {who}: {measure.label}", answer, "", f"player:{pid}", [pid, *gap.index.tolist()], [], table,
+                [f"Statistic: {measure.label}", f"Compared with: {who}, {measure.show(target)}", "Ordered by: the distance from his value, closest first",
+                 *notes])
+
+
+STAT_HINTS = {"fga": r"fga|field[- ]goal attempts|shots|shot attempts", "tpa": r"3pa|three[- ]point attempts|threes attempted|attempts from three",
+              "fta": r"fta|free[- ]throw attempts|free throws attempted", "usage": r"usage", "points": r"point|scor|ppg", "rebounds": r"rebound|boards|rpg", "assists": r"assist|dimes|apg|playmak", "steals": r"steal",
               "blocks": r"block", "turnovers": r"turnover", "minutes": r"minute"}
 
 
