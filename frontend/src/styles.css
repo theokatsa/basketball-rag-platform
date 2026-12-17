@@ -648,8 +648,27 @@ h1 { font-family: var(--font-display); font-weight: 400; letter-spacing: .03em; 
 .answer-status { display: inline-flex; align-items: center; gap: .45rem; color: var(--tone); font-size: .74rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .answer-status i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--tone); }
 .answer-understood { color: var(--muted); font-size: .85rem; font-style: italic; }
-.answer-text { font-size: 1.12rem; line-height: 1.6; white-space: pre-wrap; text-wrap: pretty; }
-.cite { display: inline-grid; place-items: center; min-width: 1.25rem; height: 1.25rem; margin: 0 .1rem; padding: 0 .3rem; border: 1px solid var(--accent); border-radius: 6px; background: var(--accent-soft); color: var(--accent-text); font-size: .72rem; font-weight: 700; vertical-align: .12em; cursor: pointer; }
+.answer-text { display: grid; gap: .85rem; max-width: 72ch; color: #ddd6cc; font-size: 1.04rem; line-height: 1.72; letter-spacing: .005em; white-space: pre-wrap; text-wrap: pretty; }
+.answer-text > * { margin: 0; }
+.answer-text > p:first-child { color: var(--ink); font-size: 1.12rem; line-height: 1.6; }
+.answer-text b { color: var(--ink); font-weight: 700; }
+.answer-text .num { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.answer-text ul { display: grid; gap: .35rem; padding-left: 1.2rem; }
+.answer-text ul li::marker { color: var(--accent); }
+/* A ranked list: each entry a card-like row with its number in a disc, the name first, details quieter */
+.answer-ranked { display: grid; gap: .55rem; padding: 0; list-style: none; counter-reset: rank; }
+.answer-ranked > li { position: relative; display: grid; gap: .2rem; padding: .7rem .9rem .75rem 3.1rem; border: 1px solid var(--line); border-radius: 12px; background: linear-gradient(100deg, rgba(255, 106, 19, .07), rgba(255, 255, 255, .015) 55%); counter-increment: rank; white-space: normal; }
+.answer-ranked > li::before { content: counter(rank); position: absolute; left: .85rem; top: .78rem; display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); font-size: .8rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.answer-ranked > li:first-child { border-color: rgba(255, 106, 19, .4); background: linear-gradient(100deg, rgba(255, 106, 19, .16), rgba(255, 255, 255, .02) 60%); }
+.answer-ranked > li:first-child::before { background: var(--accent); color: #140700; }
+.item-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .55rem; }
+.item-name { font-size: 1.06rem; }
+.item-meta { color: var(--muted); font-size: .86rem; }
+.item-meta .num { color: #e8e1d7; font-weight: 600; }
+.item-body { font-size: .98rem; }
+.answer-coda { padding: .55rem .8rem; border-left: 3px solid rgba(255, 106, 19, .45); border-radius: 0 8px 8px 0; background: rgba(255, 255, 255, .03); color: var(--muted); font-size: .88rem; line-height: 1.6; }
+.answer-coda .num { color: #e8e1d7; }
+.cite { display: inline-grid; place-items: center; min-width: 1.05rem; height: 1.05rem; margin: 0 .08rem; padding: 0 .25rem; border: 0; border-radius: 5px; background: rgba(255, 106, 19, .16); color: var(--accent-text); font-size: .64rem; font-weight: 800; line-height: 1; vertical-align: .35em; cursor: pointer; transition: background .15s ease, color .15s ease; }
 .cite:hover { background: var(--accent); color: #140700; }
 .answer-options { display: grid; gap: .4rem; }
 .answer-options .chip { width: fit-content; padding: .45rem .8rem; font-size: .88rem; text-align: left; }
@@ -857,7 +876,9 @@ h1 { font-family: var(--font-display); font-weight: 400; letter-spacing: .03em; 
   .ask-bar .submit-button { flex: 1; }
   .example-groups, .evidence .evidence-grid, .ask-loading-grid { grid-template-columns: minmax(0, 1fr); }
   .example-group { gap: .3rem; }
-  .answer-text { font-size: 1.02rem; }
+  .answer-text { font-size: 1rem; }
+  .answer-ranked > li { padding-left: 2.7rem; }
+  .answer-ranked > li::before { left: .65rem; }
   .team-hero { padding: 1rem; gap: 1rem; }
   .team-hero .team-logo { width: 70px; height: 70px; }
   .filter-bar .segmented, .page-head .segmented { max-width: 100%; overflow-x: auto; }

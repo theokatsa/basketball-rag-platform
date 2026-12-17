@@ -66,30 +66,63 @@ function Cited({ text, refs, onCite }: { text: string; refs: Set<number>; onCite
     const group = /^\[([\d,\s]+)\]$/.exec(part)?.[1].split(',').map(Number);
     if (group?.every((n) => refs.has(n))) return <span key={i} className="cite-group">{group.map((n) => <button type="button" key={n} className="cite" aria-label={`Show source ${n}`} onClick={() => onCite(n)}>{n}</button>)}</span>;
     if (/^\*\*[^*]+\*\*$/.test(part)) return <b key={i}>{part.slice(2, -2)}</b>;
-    return <Fragment key={i}>{part}</Fragment>;
+    return <Fragment key={i}>{numbered(part)}</Fragment>;
   })}</>;
 }
 
-const BULLET = /^\s*[-•*](?!\d)\s*/;
+/** Seasons ("2025-26") and years stay plain; statistics ("31.1", "55.3%", "+16.3", "68") are set apart so the eye finds them. */
+const NUM = /(\b(?:19|20)\d{2}(?:-\d{2})?\b|(?<![\w.])[+-]?\d+(?:[.,]\d+)*%?(?![\w]))/g;
+function numbered(text: string) {
+  const parts = text.split(NUM);
+  if (parts.length === 1) return text;
+  return parts.map((p, i) => (i % 2 === 1 && !/^(?:19|20)\d{2}(?:-\d{2})?$/.test(p) ? <span key={i} className="num">{p}</span> : p));
+}
 
-/** The written answer as paragraphs and lists: lines starting with "-" become list items, blank lines split paragraphs. */
+const BULLET = /^\s*[-•*](?!\d)\s*/;
+const ORDERED = /^\s*(\d{1,2})[.)]\s+/;
+
+/** A numbered item "Name, Team, details [1]: body" as a bold name, quieter details, then the body. */
+function Item({ text, refs, onCite }: { text: string; refs: Set<number>; onCite: (n: number) => void }) {
+  const colon = text.indexOf(': ');
+  // No colon: a short line is all head ("Name, Team, similarity 0.46 [1]."), a long one all body.
+  const head = colon > 0 && colon < 160 ? text.slice(0, colon) : colon < 0 && text.length < 160 && text.includes(', ') ? text : '';
+  const body = head && head !== text ? text.slice(colon + 2) : '';
+  if (!head) return <span className="item-body"><Cited text={text} refs={refs} onCite={onCite} /></span>;
+  const comma = head.indexOf(', ');
+  const name = comma > 0 ? head.slice(0, comma) : head;
+  const meta = comma > 0 ? head.slice(comma + 2) : '';
+  return (
+    <>
+      <span className="item-head"><b className="item-name"><Cited text={name} refs={refs} onCite={onCite} /></b>{meta && <span className="item-meta"><Cited text={meta} refs={refs} onCite={onCite} /></span>}</span>
+      {body && <span className="item-body"><Cited text={body} refs={refs} onCite={onCite} /></span>}
+    </>
+  );
+}
+
+type Block = { kind: 'p' | 'ul' | 'ol'; lines: string[] };
+
+/** The written answer as paragraphs and lists: "-" lines become a list, "1." lines a numbered list, blank lines split paragraphs.
+ * A closing paragraph after a list (how it was counted) is set as a quieter note. */
 export function RichText({ text, refs = new Set(), onCite = () => {}, caret = false }: { text: string; refs?: Set<number>; onCite?: (n: number) => void; caret?: boolean }) {
-  const blocks: { list: boolean; lines: string[] }[] = [];
+  const blocks: Block[] = [];
   for (const line of text.split('\n')) {
-    if (!line.trim()) { blocks.push({ list: false, lines: [] }); continue; }
-    const list = BULLET.test(line);
+    if (!line.trim()) { blocks.push({ kind: 'p', lines: [] }); continue; }
+    const kind: Block['kind'] = BULLET.test(line) ? 'ul' : ORDERED.test(line) ? 'ol' : 'p';
+    const clean = kind === 'ul' ? line.replace(BULLET, '') : kind === 'ol' ? line.replace(ORDERED, '') : line;
     const last = blocks[blocks.length - 1];
-    if (last && last.list === list && (list || last.lines.length)) last.lines.push(list ? line.replace(BULLET, '') : line);
-    else blocks.push({ list, lines: [list ? line.replace(BULLET, '') : line] });
+    if (last && last.kind === kind && (kind !== 'p' || last.lines.length)) last.lines.push(clean);
+    else blocks.push({ kind, lines: [clean] });
   }
   const shown = blocks.filter((b) => b.lines.length);
+  const hasList = shown.some((b) => b.kind !== 'p');
   return (
-    <div className="answer-text">
+    <div className={`answer-text${hasList ? ' has-list' : ''}`}>
       {shown.map((b, i) => {
         const end = caret && i === shown.length - 1 ? <span className="type-caret" aria-hidden="true" /> : null;
-        return b.list
-          ? <ul key={i}>{b.lines.map((l, j) => <li key={j}><Cited text={l} refs={refs} onCite={onCite} />{j === b.lines.length - 1 && end}</li>)}</ul>
-          : <p key={i}>{b.lines.map((l, j) => <Fragment key={j}>{j > 0 && <br />}<Cited text={l} refs={refs} onCite={onCite} /></Fragment>)}{end}</p>;
+        if (b.kind === 'ol') return <ol key={i} className="answer-ranked">{b.lines.map((l, j) => <li key={j}><Item text={l} refs={refs} onCite={onCite} />{j === b.lines.length - 1 && end}</li>)}</ol>;
+        if (b.kind === 'ul') return <ul key={i}>{b.lines.map((l, j) => <li key={j}><Cited text={l} refs={refs} onCite={onCite} />{j === b.lines.length - 1 && end}</li>)}</ul>;
+        const coda = !caret && i === shown.length - 1 && i > 0 && shown[i - 1].kind !== 'p';
+        return <p key={i} className={coda ? 'answer-coda' : undefined}>{b.lines.map((l, j) => <Fragment key={j}>{j > 0 && <br />}<Cited text={l} refs={refs} onCite={onCite} /></Fragment>)}{end}</p>;
       })}
       {!shown.length && caret && <p><span className="type-caret" aria-hidden="true" /></p>}
     </div>
