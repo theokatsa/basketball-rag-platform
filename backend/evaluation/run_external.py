@@ -2,6 +2,7 @@
 
     python evaluation/run_external.py --name external                       the third set, word-matching reader
     python evaluation/run_external.py --set web --reader llm --name web_llm  the fourth set, language-model reader
+    python evaluation/run_external.py --reader llm --season 2023-24          the third set on 2023-24 (keys and answers)
 
 --set external is evaluation/external_questions.py, --set web is evaluation/web_questions.py.
 --reader rules is the word-matching reader; --reader llm lets a language model read each question into a
@@ -26,14 +27,16 @@ sys.stdout.reconfigure(encoding="utf-8")
 from sqlalchemy import text  # noqa: E402
 
 from app.db import SessionLocal  # noqa: E402
-from evaluation.pinning import key_connection, keys  # noqa: E402
+from app.core.scope import pin_season  # noqa: E402
+from evaluation.pinning import SEASON, key_connection, keys  # noqa: E402
 from app.services import llm_reader, rag_service  # noqa: E402
 from app.services.query_embedding_service import warm_up  # noqa: E402
 from evaluation.run_facts import correct, first_named  # noqa: E402
 
 rag_service.OPENROUTER_API_KEY = None  # this measures reading, facts and declining, not prose
 NOBODY = re.compile(r"\b(no|none|nobody|no one|not any|nothing)\b", re.I)
-SETS = {"external": ("external_questions.py", "E", ["hf", "stathead", "scout"]), "web": ("web_questions.py", "W", ["usc", "statmuse", "quiz"])}
+SETS = {"external": ("external_questions.py", "E", ["hf", "stathead", "scout"]), "web": ("web_questions.py", "W", ["usc", "statmuse", "quiz"]),
+        "compare": ("compare_questions.py", "C", ["leaders", "player average", "player total", "teams", "top three", "single games", "reached a mark"])}  # 2023-24 only: --season 2023-24
 
 
 def outcome(provider):
@@ -66,9 +69,11 @@ def main():
     parser.add_argument("--reader", choices=["rules", "llm"], default="rules")
     parser.add_argument("--name")
     parser.add_argument("--show", action="store_true")
+    parser.add_argument("--season", default=SEASON, help="answers and keys on this season (another season than the one the sets were labelled on: a separate experiment)")
     args = parser.parse_args()
+    pin_season(args.season)
     filename, variable, sources = SETS[args.set]
-    name = args.name or f"{args.set}_{args.reader}"
+    name = args.name or f"{args.set}_{args.reader}" + ("" if args.season == SEASON else f"_{args.season}")
     module = __import__(f"evaluation.{filename[:-3]}", fromlist=[variable])
     questions = getattr(module, variable)
     path = Path(__file__).parent / filename
@@ -77,11 +82,13 @@ def main():
         sys.exit("--reader llm needs OPENROUTER_API_KEY")
     warm_up()
     records = []
-    with SessionLocal() as db, key_connection() as kc:  # keys on 2024-25 only (pinning.py)
+    with SessionLocal() as db, key_connection(args.season) as kc:  # keys on one season only (pinning.py)
         names = keys(kc, "select p.full_name from players p join player_season_stats s on s.player_id = p.id") + keys(kc, "select full_name from teams")
         rag_service.answer_question(db, "warm up question about points", None, 6, reader="rules")
         for q in questions:
             expected = keys(kc, q["sql"]) if q["sql"] else []
+            if args.season != SEASON and expected == ["None"]:  # an average over nobody (no triple-double in 2023-24): nobody qualifies
+                expected = []
             started = time.perf_counter()
             try:
                 result = rag_service.answer_question(db, q["text"], None, 6, reader=args.reader)
@@ -107,7 +114,7 @@ def main():
     readers = Counter(r["reader"] for r in records)
     lines = [
         f"Question file {filename} sha256: {digest}",
-        f"{len(records)} questions, reader {args.reader}{f' ({llm_reader.READER_MODEL}, prompt {llm_reader.PROMPT_VERSION})' if args.reader == 'llm' else ''}, median {statistics.median(r['ms'] for r in records):.0f} ms",
+        f"{len(records)} questions, season {args.season}, reader {args.reader}{f' ({llm_reader.READER_MODEL}, prompt {llm_reader.PROMPT_VERSION})' if args.reader == 'llm' else ''}, median {statistics.median(r['ms'] for r in records):.0f} ms",
         f"Read by: {', '.join(f'{k} {v}' for k, v in readers.most_common())}" + (f"; reader tokens {sum(r['reader_tokens'] for r in records)}" if args.reader == "llm" else ""),
         "",
         "| Source | Answerable: correct | Should decline: declined | To read: answered |",
@@ -133,7 +140,7 @@ def main():
 
     out = Path(__file__).parent / "results"
     (out / f"{name}.md").write_text(report + "\n", encoding="utf-8")
-    (out / f"{name}.json").write_text(json.dumps({"sha256": digest, "set": args.set, "reader": args.reader, "model": llm_reader.READER_MODEL if args.reader == "llm" else "",
+    (out / f"{name}.json").write_text(json.dumps({"sha256": digest, "set": args.set, "season": args.season, "reader": args.reader, "model": llm_reader.READER_MODEL if args.reader == "llm" else "",
                                                   "prompt": llm_reader.PROMPT_VERSION if args.reader == "llm" else "", "questions": records}, indent=1, ensure_ascii=False), encoding="utf-8")
     if judged:
         reading = [f"# Questions to judge by hand ({name})", ""]

@@ -1,0 +1,2556 @@
+{
+ "sha256": "b18b091deeb058aca795358d9b54b78e0dac0b6f56827f618649202c7fba5c8c",
+ "set": "compare",
+ "season": "2023-24",
+ "model": "gemini-3.5-flash-lite",
+ "prompt": "baseline-1-guess@2023-24",
+ "system_prompt": "You answer questions about NBA statistics. Unless a question names another season, it is about the 2023-24 NBA regular season (October 2023 to April 2024), which has finished.\nAnswer from your own knowledge in one to three sentences. Name the players or teams and give the numbers asked for.\nAlways give your best answer, even when you are not sure of it. Only if the question cannot be answered with NBA statistics at all (an opinion, the future, something that is not recorded), start your reply with \"I can't answer:\" and give the reason in one sentence.",
+ "questions": [
+  {
+   "id": 1,
+   "source": "leaders",
+   "ref": 1,
+   "text": "Who led the league in points per game among players with at least 58 games?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Luka Dončić"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Luka Dončić led the league in points per game during the 2023-24 regular season with an average of 33.9 points per game across 70 games.",
+   "tokens": 193,
+   "ms": 1263,
+   "cached": false
+  },
+  {
+   "id": 2,
+   "source": "leaders",
+   "ref": 2,
+   "text": "Which player had the most rebounds per game among players with at least 58 games?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Domantas Sabonis"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Domantas Sabonis led the NBA with 12.3 rebounds per game during the 2023-24 regular season while playing in all 82 games for the Sacramento Kings.",
+   "tokens": 193,
+   "ms": 1233,
+   "cached": false
+  },
+  {
+   "id": 3,
+   "source": "leaders",
+   "ref": 3,
+   "text": "Which player had the most assists per game among players with at least 58 games?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Tyrese Haliburton"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Tyrese Haliburton of the Indiana Pacers led all qualified players with 10.9 assists per game during the 2023-24 NBA regular season, appearing in 69 games. Trae Young averaged 10.8 assists per game, but he fell just short of the 58-game minimum by playing in 54 games.",
+   "tokens": 229,
+   "ms": 1240,
+   "cached": false
+  },
+  {
+   "id": 4,
+   "source": "leaders",
+   "ref": 4,
+   "text": "Which player had the most steals per game among players with at least 58 games?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "De'Aaron Fox"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "De'Aaron Fox of the Sacramento Kings led the league with 2.0 steals per game during the 2023-24 regular season, appearing in 74 games.",
+   "tokens": 191,
+   "ms": 1278,
+   "cached": false
+  },
+  {
+   "id": 5,
+   "source": "leaders",
+   "ref": 5,
+   "text": "Which player had the most blocks per game among players with at least 58 games?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Victor Wembanyama"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Victor Wembanyama of the San Antonio Spurs led the NBA in blocks per game during the 2023-24 regular season, averaging 3.6 blocks per contest while playing in 71 games.",
+   "tokens": 198,
+   "ms": 1164,
+   "cached": false
+  },
+  {
+   "id": 6,
+   "source": "leaders",
+   "ref": 6,
+   "text": "Who led the league in minutes per game among players with at least 58 games?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "DeMar DeRozan"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "DeMar DeRozan of the Chicago Bulls led the NBA in minutes per game during the 2023-24 regular season among players with at least 58 games played. He averaged 37.8 minutes per game across 79 appearances.",
+   "tokens": 207,
+   "ms": 1491,
+   "cached": false
+  },
+  {
+   "id": 7,
+   "source": "leaders",
+   "ref": 7,
+   "text": "Who led the league in turnovers per game among players with at least 58 games?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Luka Dončić"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "Trae Young of the Atlanta Hawks led the league in turnovers per game during the 2023-24 regular season among players with at least 58 games played, averaging 4.4 turnovers per contest.",
+   "tokens": 198,
+   "ms": 1209,
+   "cached": false
+  },
+  {
+   "id": 8,
+   "source": "leaders",
+   "ref": 8,
+   "text": "Which player had the most three-pointers made per game among players with at least 58 games?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Stephen Curry"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Stephen Curry of the Golden State Warriors led the NBA with 4.8 three-pointers made per game during the 2023-24 regular season, appearing in 74 games.",
+   "tokens": 196,
+   "ms": 1251,
+   "cached": false
+  },
+  {
+   "id": 9,
+   "source": "leaders",
+   "ref": 9,
+   "text": "Who led the league in field goal percentage among players with at least 300 field goals made?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Daniel Gafford"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Center Daniel Gafford led the league in field goal percentage during the 2023-24 regular season among players with at least 300 field goals made, shooting an impressive 70.0% from the floor while playing for the Washington Wizards and Dallas Mavericks.",
+   "tokens": 213,
+   "ms": 1131,
+   "cached": false
+  },
+  {
+   "id": 10,
+   "source": "leaders",
+   "ref": 10,
+   "text": "Which player had the best three-point percentage among players with at least 82 three-pointers made?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Grayson Allen"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Grayson Allen of the Phoenix Suns led the NBA with a 46.1% three-point percentage during the 2023-24 regular season, making 205 of his 445 attempts.",
+   "tokens": 204,
+   "ms": 1322,
+   "cached": false
+  },
+  {
+   "id": 11,
+   "source": "leaders",
+   "ref": 11,
+   "text": "Who led the league in free throw percentage among players with at least 125 free throws made?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Klay Thompson"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "Stephen Curry of the Golden State Warriors led the NBA in free throw percentage during the 2023-24 regular season among players with at least 125 free throws made, shooting 92.3% from the line.",
+   "tokens": 205,
+   "ms": 1341,
+   "cached": false
+  },
+  {
+   "id": 12,
+   "source": "leaders",
+   "ref": 12,
+   "text": "Who led the league in total points?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Luka Dončić"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Luka Dončić of the Dallas Mavericks led the NBA in total points during the 2023-24 regular season, scoring a total of 2,370 points.",
+   "tokens": 181,
+   "ms": 1262,
+   "cached": false
+  },
+  {
+   "id": 13,
+   "source": "leaders",
+   "ref": 13,
+   "text": "Who led the league in total rebounds?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Domantas Sabonis"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Domantas Sabonis of the Sacramento Kings led the league in total rebounds during the 2023-24 NBA regular season, grabbing a total of 920 rebounds.",
+   "tokens": 180,
+   "ms": 1526,
+   "cached": false
+  },
+  {
+   "id": 14,
+   "source": "leaders",
+   "ref": 14,
+   "text": "Which player had the most total assists?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Tyrese Haliburton"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "Indiana Pacers guard Tyrese Haliburton led the NBA in total assists during the 2023-24 regular season with a total of 752 assists.",
+   "tokens": 178,
+   "ms": 1159,
+   "cached": false
+  },
+  {
+   "id": 15,
+   "source": "leaders",
+   "ref": 15,
+   "text": "Who led the league in total blocks?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Victor Wembanyama"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Victor Wembanyama of the San Antonio Spurs led the NBA in total blocks during the 2023-24 regular season, recording a total of 254 blocks.",
+   "tokens": 181,
+   "ms": 1195,
+   "cached": false
+  },
+  {
+   "id": 16,
+   "source": "leaders",
+   "ref": 16,
+   "text": "Which player had the most three-pointers made?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Stephen Curry"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Stephen Curry of the Golden State Warriors led the league in three-pointers made with a total of 357.",
+   "tokens": 182,
+   "ms": 1367,
+   "cached": false
+  },
+  {
+   "id": 17,
+   "source": "leaders",
+   "ref": 17,
+   "text": "Which player had the most free throws made?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Shai Gilgeous-Alexander"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "Giannis Antetokounmpo of the Milwaukee Bucks led the NBA in free throws made during the 2023-24 regular season, converting a total of 551 free throws.",
+   "tokens": 185,
+   "ms": 1313,
+   "cached": false
+  },
+  {
+   "id": 18,
+   "source": "leaders",
+   "ref": 18,
+   "text": "Which player had the most minutes played?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "DeMar DeRozan"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, DeMar DeRozan of the Chicago Bulls led the league in total minutes played with 2,999 minutes.",
+   "tokens": 181,
+   "ms": 1370,
+   "cached": false
+  },
+  {
+   "id": 19,
+   "source": "player average",
+   "ref": 19,
+   "text": "How many rebounds per game did Josh Giddey average?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "6.43"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Josh Giddey averaged 6.4 rebounds per game for the Oklahoma City Thunder.",
+   "tokens": 178,
+   "ms": 1440,
+   "cached": false
+  },
+  {
+   "id": 20,
+   "source": "player average",
+   "ref": 20,
+   "text": "How many points per game did Paolo Banchero average?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "22.55"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Paolo Banchero averaged 22.6 points per game for the Orlando Magic.",
+   "tokens": 178,
+   "ms": 1141,
+   "cached": false
+  },
+  {
+   "id": 21,
+   "source": "player average",
+   "ref": 21,
+   "text": "What was LeBron James's rebounds per game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "7.30"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, LeBron James averaged 7.3 rebounds per game for the Los Angeles Lakers.",
+   "tokens": 174,
+   "ms": 1226,
+   "cached": false
+  },
+  {
+   "id": 22,
+   "source": "player average",
+   "ref": 22,
+   "text": "What was Matisse Thybulle's three-point percentage?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "34.63"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Matisse Thybulle shot 34.6% from three-point range. He made 108 of his 312 attempts from beyond the arc for the Portland Trail Blazers.",
+   "tokens": 201,
+   "ms": 1159,
+   "cached": false
+  },
+  {
+   "id": 23,
+   "source": "player average",
+   "ref": 23,
+   "text": "What was Andrew Nembhard's three-point percentage?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "35.67"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Andrew Nembhard shot 30.4% from beyond the arc.",
+   "tokens": 177,
+   "ms": 1082,
+   "cached": false
+  },
+  {
+   "id": 24,
+   "source": "player average",
+   "ref": 24,
+   "text": "What was De'Andre Hunter's rebounds per game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "3.89"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, De'Andre Hunter averaged 3.9 rebounds per game for the Atlanta Hawks.",
+   "tokens": 177,
+   "ms": 1433,
+   "cached": false
+  },
+  {
+   "id": 25,
+   "source": "player average",
+   "ref": 25,
+   "text": "What was Kristaps Porziņģis's free throw percentage?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "85.76"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Kristaps Porziņģis shot 85.8% from the free-throw line during the 2023-24 NBA regular season.",
+   "tokens": 183,
+   "ms": 1217,
+   "cached": false
+  },
+  {
+   "id": 26,
+   "source": "player average",
+   "ref": 26,
+   "text": "How many rebounds per game did Bogdan Bogdanović average?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "3.44"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Bogdan Bogdanović averaged 3.4 rebounds per game for the Atlanta Hawks.",
+   "tokens": 175,
+   "ms": 1239,
+   "cached": false
+  },
+  {
+   "id": 27,
+   "source": "player average",
+   "ref": 27,
+   "text": "How many assists per game did Caris LeVert average?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "5.09"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Caris LeVert averaged 5.1 assists per game during the 2023-24 NBA regular season with the Cleveland Cavaliers.",
+   "tokens": 176,
+   "ms": 1074,
+   "cached": false
+  },
+  {
+   "id": 28,
+   "source": "player average",
+   "ref": 28,
+   "text": "How many rebounds per game did Trayce Jackson-Davis average?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "5.17"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Trayce Jackson-Davis averaged 4.3 rebounds per game for the Golden State Warriors.",
+   "tokens": 180,
+   "ms": 1120,
+   "cached": false
+  },
+  {
+   "id": 29,
+   "source": "player average",
+   "ref": 29,
+   "text": "How many assists per game did Jonathan Kuminga average?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "2.20"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Jonathan Kuminga averaged 2.2 assists per game for the Golden State Warriors.",
+   "tokens": 178,
+   "ms": 1207,
+   "cached": false
+  },
+  {
+   "id": 30,
+   "source": "player average",
+   "ref": 30,
+   "text": "How many assists per game did KJ Martin average?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "0.85"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, KJ Martin played for both the Houston Rockets and Philadelphia 76ers, averaging 0.8 assists per game.",
+   "tokens": 182,
+   "ms": 1309,
+   "cached": false
+  },
+  {
+   "id": 31,
+   "source": "player average",
+   "ref": 31,
+   "text": "What was Davion Mitchell's assists per game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "1.86"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Davion Mitchell averaged 1.8 assists per game, playing for both the Sacramento Kings and the Toronto Raptors.",
+   "tokens": 182,
+   "ms": 1379,
+   "cached": false
+  },
+  {
+   "id": 32,
+   "source": "player average",
+   "ref": 32,
+   "text": "What was Kevin Durant's assists per game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "5.04"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Kevin Durant averaged 5.2 assists per game for the Phoenix Suns.",
+   "tokens": 173,
+   "ms": 1099,
+   "cached": false
+  },
+  {
+   "id": 33,
+   "source": "player average",
+   "ref": 33,
+   "text": "What was Daniel Theis's assists per game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "1.02"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Daniel Theis averaged 0.9 assists per game across his time with the Los Angeles Clippers and Indiana Pacers.",
+   "tokens": 182,
+   "ms": 1055,
+   "cached": false
+  },
+  {
+   "id": 34,
+   "source": "player average",
+   "ref": 34,
+   "text": "How many points per game did Josh Green average?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "8.23"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Josh Green averaged 8.2 points per game for the Dallas Mavericks.",
+   "tokens": 173,
+   "ms": 1133,
+   "cached": false
+  },
+  {
+   "id": 35,
+   "source": "player average",
+   "ref": 35,
+   "text": "What was Caleb Houstan's three-point percentage?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "37.31"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Caleb Houstan shot 37.3% from beyond the arc for the Orlando Magic.",
+   "tokens": 181,
+   "ms": 1409,
+   "cached": false
+  },
+  {
+   "id": 36,
+   "source": "player average",
+   "ref": 36,
+   "text": "What was Mike Conley's points per game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "11.43"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Mike Conley averaged 11.4 points per game for the Minnesota Timberwolves.",
+   "tokens": 174,
+   "ms": 1263,
+   "cached": false
+  },
+  {
+   "id": 37,
+   "source": "player average",
+   "ref": 37,
+   "text": "What was Drew Eubanks's rebounds per game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "4.29"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season with the Phoenix Suns, Drew Eubanks averaged 4.3 rebounds per game.",
+   "tokens": 177,
+   "ms": 1128,
+   "cached": false
+  },
+  {
+   "id": 38,
+   "source": "player average",
+   "ref": 38,
+   "text": "What was OG Anunoby's assists per game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "2.14"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, OG Anunoby averaged 1.5 assists per game overall, playing for both the Toronto Raptors and the New York Knicks.",
+   "tokens": 186,
+   "ms": 1320,
+   "cached": false
+  },
+  {
+   "id": 39,
+   "source": "player average",
+   "ref": 39,
+   "text": "How many rebounds per game did Max Christie average?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "2.15"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Max Christie averaged 2.1 rebounds per game for the Los Angeles Lakers during the 2023-24 NBA regular season.",
+   "tokens": 173,
+   "ms": 1070,
+   "cached": false
+  },
+  {
+   "id": 40,
+   "source": "player average",
+   "ref": 40,
+   "text": "How many assists per game did Jalen McDaniels average?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "0.74"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season with the Toronto Raptors, Jalen McDaniels averaged 0.7 assists per game.",
+   "tokens": 177,
+   "ms": 1155,
+   "cached": false
+  },
+  {
+   "id": 41,
+   "source": "player average",
+   "ref": 41,
+   "text": "How many rebounds per game did Malachi Flynn average?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "1.68"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "Malachi Flynn averaged 1.5 rebounds per game during the 2023-24 NBA regular season, playing for both the Toronto Raptors, New York Knicks, and Detroit Pistons.",
+   "tokens": 185,
+   "ms": 1259,
+   "cached": false
+  },
+  {
+   "id": 42,
+   "source": "player average",
+   "ref": 42,
+   "text": "How many assists per game did Miles McBride average?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "1.68"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Miles McBride averaged 1.7 assists per game for the New York Knicks.",
+   "tokens": 174,
+   "ms": 1202,
+   "cached": false
+  },
+  {
+   "id": 43,
+   "source": "player average",
+   "ref": 43,
+   "text": "How many assists per game did Larry Nance Jr. average?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "1.85"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Larry Nance Jr. averaged 1.9 assists per game for the New Orleans Pelicans.",
+   "tokens": 180,
+   "ms": 1140,
+   "cached": false
+  },
+  {
+   "id": 44,
+   "source": "player average",
+   "ref": 44,
+   "text": "What was Spencer Dinwiddie's assists per game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "4.68"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Spencer Dinwiddie averaged 4.8 assists per game across his time with both the Brooklyn Nets and the Los Angeles Lakers.",
+   "tokens": 188,
+   "ms": 1480,
+   "cached": false
+  },
+  {
+   "id": 45,
+   "source": "player average",
+   "ref": 45,
+   "text": "What was Grayson Allen's rebounds per game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "3.93"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Grayson Allen averaged 3.9 rebounds per game for the Phoenix Suns.",
+   "tokens": 173,
+   "ms": 1166,
+   "cached": false
+  },
+  {
+   "id": 46,
+   "source": "player average",
+   "ref": 46,
+   "text": "What was Jaden Ivey's assists per game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "3.84"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Jaden Ivey averaged 3.8 assists per game for the Detroit Pistons.",
+   "tokens": 177,
+   "ms": 1093,
+   "cached": false
+  },
+  {
+   "id": 47,
+   "source": "player average",
+   "ref": 47,
+   "text": "How many rebounds per game did Gordon Hayward average?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "3.55"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "Gordon Hayward averaged 3.3 rebounds per game during the 2023-24 NBA regular season, split between the Charlotte Hornets and Oklahoma City Thunder.",
+   "tokens": 178,
+   "ms": 1096,
+   "cached": false
+  },
+  {
+   "id": 48,
+   "source": "player average",
+   "ref": 48,
+   "text": "How many assists per game did Trae Young average?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "10.80"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Trae Young averaged 10.8 assists per game during the 2023-24 NBA regular season.",
+   "tokens": 171,
+   "ms": 1131,
+   "cached": false
+  },
+  {
+   "id": 49,
+   "source": "player average",
+   "ref": 49,
+   "text": "What was Wendell Carter Jr.'s points per game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "10.96"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Wendell Carter Jr. averaged 11.0 points per game for the Orlando Magic.",
+   "tokens": 177,
+   "ms": 1217,
+   "cached": false
+  },
+  {
+   "id": 50,
+   "source": "player average",
+   "ref": 50,
+   "text": "How many points per game did Jalen Duren average?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "13.79"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Jalen Duren averaged 13.8 points per game for the Detroit Pistons during the 2023-24 NBA regular season. He also shot an impressive 61.9% from the field while grabbing 11.6 rebounds per contest.",
+   "tokens": 202,
+   "ms": 1448,
+   "cached": false
+  },
+  {
+   "id": 51,
+   "source": "player average",
+   "ref": 51,
+   "text": "What was Torrey Craig's rebounds per game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "4.09"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season with the Chicago Bulls, Torrey Craig averaged 4.1 rebounds per game.",
+   "tokens": 175,
+   "ms": 1144,
+   "cached": false
+  },
+  {
+   "id": 52,
+   "source": "player average",
+   "ref": 52,
+   "text": "How many assists per game did Donte DiVincenzo average?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "2.67"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Donte DiVincenzo averaged 2.7 assists per game for the New York Knicks.",
+   "tokens": 182,
+   "ms": 1038,
+   "cached": false
+  },
+  {
+   "id": 53,
+   "source": "player average",
+   "ref": 53,
+   "text": "What was Cade Cunningham's three-point percentage?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "35.52"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Cade Cunningham shot 35.5% from beyond the arc. He made 143 of his 403 three-point attempts for the Detroit Pistons.",
+   "tokens": 194,
+   "ms": 1503,
+   "cached": false
+  },
+  {
+   "id": 54,
+   "source": "player total",
+   "ref": 54,
+   "text": "How many assists did Nick Smith Jr. have in total?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "59"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "Nick Smith Jr. recorded a total of 56 assists during his rookie 2023-24 NBA regular season with the Charlotte Hornets.",
+   "tokens": 177,
+   "ms": 1184,
+   "cached": false
+  },
+  {
+   "id": 55,
+   "source": "player total",
+   "ref": 55,
+   "text": "How many assists did Jae'Sean Tate have in total?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "64"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Jae'Sean Tate recorded a total of 77 assists for the Houston Rockets.",
+   "tokens": 177,
+   "ms": 1168,
+   "cached": false
+  },
+  {
+   "id": 56,
+   "source": "player total",
+   "ref": 56,
+   "text": "How many points did Gary Harris score in total?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "372"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Gary Harris scored a total of 374 points for the Orlando Magic.",
+   "tokens": 174,
+   "ms": 1040,
+   "cached": false
+  },
+  {
+   "id": 57,
+   "source": "player total",
+   "ref": 57,
+   "text": "How many games did Brandon Ingram play?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "64"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Brandon Ingram played in 64 games for the New Orleans Pelicans during the 2023-24 NBA regular season.",
+   "tokens": 169,
+   "ms": 1066,
+   "cached": false
+  },
+  {
+   "id": 58,
+   "source": "player total",
+   "ref": 58,
+   "text": "How many assists did Deandre Ayton have in total?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "90"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season with the Portland Trail Blazers, Deandre Ayton recorded a total of 97 assists in 55 games played.",
+   "tokens": 184,
+   "ms": 1336,
+   "cached": false
+  },
+  {
+   "id": 59,
+   "source": "player total",
+   "ref": 59,
+   "text": "How many points did Kelly Olynyk score in his best game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "27"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Kelly Olynyk scored a season-high 27 points for the Utah Jazz against the Portland Trail Blazers on December 14, 2023.",
+   "tokens": 182,
+   "ms": 1177,
+   "cached": false
+  },
+  {
+   "id": 60,
+   "source": "player total",
+   "ref": 60,
+   "text": "How many points did Andre Jackson Jr. score in total?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "125"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "Andre Jackson Jr. scored a total of 170 points during the 2023-24 NBA regular season for the Milwaukee Bucks.",
+   "tokens": 177,
+   "ms": 1125,
+   "cached": false
+  },
+  {
+   "id": 61,
+   "source": "player total",
+   "ref": 61,
+   "text": "How many assists did Bobby Portis Jr. have in total?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "104"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Bobby Portis Jr. recorded a total of 94 assists for the Milwaukee Bucks.",
+   "tokens": 179,
+   "ms": 1063,
+   "cached": false
+  },
+  {
+   "id": 62,
+   "source": "player total",
+   "ref": 62,
+   "text": "How many three-pointers did Keyonte George make?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "147"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Utah Jazz rookie Keyonte George made 161 three-pointers.",
+   "tokens": 174,
+   "ms": 1353,
+   "cached": false
+  },
+  {
+   "id": 63,
+   "source": "player total",
+   "ref": 63,
+   "text": "How many three-pointers did Keita Bates-Diop make?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "21"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Keita Bates-Diop made a total of 26 three-pointers while playing for the Phoenix Suns and Brooklyn Nets.",
+   "tokens": 188,
+   "ms": 1089,
+   "cached": false
+  },
+  {
+   "id": 64,
+   "source": "player total",
+   "ref": 64,
+   "text": "How many points did Bryce McGowens score in his best game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "18"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Bryce McGowens scored a career-high 25 points for the Charlotte Hornets in a game against the Atlanta Hawks on April 10, 2024.",
+   "tokens": 198,
+   "ms": 1298,
+   "cached": false
+  },
+  {
+   "id": 65,
+   "source": "player total",
+   "ref": 65,
+   "text": "How many points did Vasilije Micic score in his best game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "25"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "Vasilije Micic scored a career-high 21 points in a game for the Charlotte Hornets against the Atlanta Hawks on March 27, 2024.",
+   "tokens": 185,
+   "ms": 1259,
+   "cached": false
+  },
+  {
+   "id": 66,
+   "source": "player total",
+   "ref": 66,
+   "text": "How many games did Rudy Gobert play?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "76"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Rudy Gobert played in 76 games for the Minnesota Timberwolves.",
+   "tokens": 171,
+   "ms": 1219,
+   "cached": false
+  },
+  {
+   "id": 67,
+   "source": "player total",
+   "ref": 67,
+   "text": "How many points did AJ Green score in his best game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "27"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "AJ Green scored a career-high 27 points for the Milwaukee Bucks in their game against the Utah Lake City Stars (or strictly NBA regular season, 21 points against the Utah Jazz on January 8, 2024).",
+   "tokens": 196,
+   "ms": 1177,
+   "cached": false
+  },
+  {
+   "id": 68,
+   "source": "player total",
+   "ref": 68,
+   "text": "How many games did Jaden McDaniels play?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "72"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Jaden McDaniels played in 72 games for the Minnesota Timberwolves.",
+   "tokens": 173,
+   "ms": 1252,
+   "cached": false
+  },
+  {
+   "id": 69,
+   "source": "player total",
+   "ref": 69,
+   "text": "How many assists did Dillon Brooks have in total?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "119"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Dillon Brooks had a total of 105 assists for the Houston Rockets.",
+   "tokens": 174,
+   "ms": 1204,
+   "cached": false
+  },
+  {
+   "id": 70,
+   "source": "player total",
+   "ref": 70,
+   "text": "How many games did Jaren Jackson Jr. play?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "66"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Jaren Jackson Jr. played in 66 games for the Memphis Grizzlies during the 2023-24 NBA regular season. He averaged 32.2 minutes per contest during those appearances.",
+   "tokens": 188,
+   "ms": 1174,
+   "cached": false
+  },
+  {
+   "id": 71,
+   "source": "player total",
+   "ref": 71,
+   "text": "How many three-pointers did Terry Rozier make?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "149"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Terry Rozier made a total of 105 three-pointers while playing for both the Charlotte Hornets and the Miami Heat.",
+   "tokens": 185,
+   "ms": 1430,
+   "cached": false
+  },
+  {
+   "id": 72,
+   "source": "player total",
+   "ref": 72,
+   "text": "How many points did Daniel Gafford score in his best game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "26"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "Daniel Gafford scored a career-high 25 points in a game for the Washington Wizards against the Detroit Raptors on January 7, 2023.",
+   "tokens": 181,
+   "ms": 1144,
+   "cached": false
+  },
+  {
+   "id": 73,
+   "source": "player total",
+   "ref": 73,
+   "text": "How many rebounds did Aaron Holiday have in total?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "123"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season with the Houston Rockets, Aaron Holiday grabbed a total of 133 rebounds.",
+   "tokens": 174,
+   "ms": 1160,
+   "cached": false
+  },
+  {
+   "id": 74,
+   "source": "teams",
+   "ref": 74,
+   "text": "How many wins did the Denver Nuggets have?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "57"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "The Denver Nuggets finished the 2023-24 NBA regular season with 57 wins and 25 losses.",
+   "tokens": 170,
+   "ms": 1232,
+   "cached": false
+  },
+  {
+   "id": 75,
+   "source": "teams",
+   "ref": 75,
+   "text": "How many games did the Phoenix Suns win?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "49"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the Phoenix Suns won 49 games and finished with a 49-33 record.",
+   "tokens": 177,
+   "ms": 1222,
+   "cached": false
+  },
+  {
+   "id": 76,
+   "source": "teams",
+   "ref": 76,
+   "text": "How many wins did the Utah Jazz have?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "31"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "The Utah Jazz finished the 2023-24 NBA regular season with 31 wins and 51 losses.",
+   "tokens": 170,
+   "ms": 1344,
+   "cached": false
+  },
+  {
+   "id": 77,
+   "source": "teams",
+   "ref": 77,
+   "text": "How many wins did the Minnesota Timberwolves have?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "56"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "The Minnesota Timberwolves won 56 games during the 2023-24 NBA regular season.",
+   "tokens": 165,
+   "ms": 1105,
+   "cached": false
+  },
+  {
+   "id": 78,
+   "source": "teams",
+   "ref": 78,
+   "text": "How many games did the Los Angeles Clippers win?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "51"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "The Los Angeles Clippers won 51 games during the 2023-24 NBA regular season. They finished with a 51-31 record and captured the Pacific Division title.",
+   "tokens": 185,
+   "ms": 1079,
+   "cached": false
+  },
+  {
+   "id": 79,
+   "source": "teams",
+   "ref": 79,
+   "text": "How many wins did the Indiana Pacers have?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "47"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the Indiana Pacers finished with 47 wins and 35 losses.",
+   "tokens": 172,
+   "ms": 1122,
+   "cached": false
+  },
+  {
+   "id": 80,
+   "source": "teams",
+   "ref": 80,
+   "text": "How many wins did the Atlanta Hawks have?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "36"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "The Atlanta Hawks finished the 2023-24 NBA regular season with 36 wins and 46 losses.",
+   "tokens": 170,
+   "ms": 1192,
+   "cached": false
+  },
+  {
+   "id": 81,
+   "source": "teams",
+   "ref": 81,
+   "text": "How many wins did the Detroit Pistons have?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "14"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "The Detroit Pistons won 14 games during the 2023-24 NBA regular season. Their final record was 14-68.",
+   "tokens": 176,
+   "ms": 1056,
+   "cached": false
+  },
+  {
+   "id": 82,
+   "source": "teams",
+   "ref": 82,
+   "text": "How many games did the Oklahoma City Thunder win?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "57"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "The Oklahoma City Thunder won 57 games during the 2023-24 NBA regular season. This tied them for the best record in the Western Conference.",
+   "tokens": 179,
+   "ms": 1977,
+   "cached": false
+  },
+  {
+   "id": 83,
+   "source": "teams",
+   "ref": 83,
+   "text": "How many wins did the Washington Wizards have?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "15"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the Washington Wizards recorded 15 wins against 67 losses.",
+   "tokens": 171,
+   "ms": 1086,
+   "cached": false
+  },
+  {
+   "id": 84,
+   "source": "teams",
+   "ref": 84,
+   "text": "How many games did the Orlando Magic win?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "47"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the Orlando Magic won 47 games and finished with a 47-35 record.",
+   "tokens": 177,
+   "ms": 1092,
+   "cached": false
+  },
+  {
+   "id": 85,
+   "source": "teams",
+   "ref": 85,
+   "text": "How many games did the New Orleans Pelicans win?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "49"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the New Orleans Pelicans won 49 games and lost 33. This record earned them the seventh seed in the Western Conference.",
+   "tokens": 185,
+   "ms": 1232,
+   "cached": false
+  },
+  {
+   "id": 86,
+   "source": "teams",
+   "ref": 86,
+   "text": "How many games did the Miami Heat win?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "46"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the Miami Heat won 46 games against 36 losses.",
+   "tokens": 171,
+   "ms": 1062,
+   "cached": false
+  },
+  {
+   "id": 87,
+   "source": "teams",
+   "ref": 87,
+   "text": "How many wins did the Dallas Mavericks have?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "50"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "The Dallas Mavericks finished the 2023-24 NBA regular season with 50 wins and 32 losses.",
+   "tokens": 170,
+   "ms": 1318,
+   "cached": false
+  },
+  {
+   "id": 88,
+   "source": "teams",
+   "ref": 88,
+   "text": "How many points per game did the San Antonio Spurs allow?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "118.59"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the San Antonio Spurs allowed 118.6 points per game.",
+   "tokens": 175,
+   "ms": 1152,
+   "cached": false
+  },
+  {
+   "id": 89,
+   "source": "teams",
+   "ref": 89,
+   "text": "How many points per game did the Washington Wizards score?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "113.74"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the Washington Wizards averaged 113.2 points per game.",
+   "tokens": 173,
+   "ms": 1156,
+   "cached": false
+  },
+  {
+   "id": 90,
+   "source": "teams",
+   "ref": 90,
+   "text": "How many points per game did the Orlando Magic score?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "110.46"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the Orlando Magic averaged 110.5 points per game.",
+   "tokens": 173,
+   "ms": 1305,
+   "cached": false
+  },
+  {
+   "id": 91,
+   "source": "teams",
+   "ref": 91,
+   "text": "How many points per game did the Los Angeles Lakers allow?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "117.44"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the Los Angeles Lakers allowed 117.4 points per game.",
+   "tokens": 175,
+   "ms": 1294,
+   "cached": false
+  },
+  {
+   "id": 92,
+   "source": "teams",
+   "ref": 92,
+   "text": "How many points per game did the Phoenix Suns score?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "116.24"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the Phoenix Suns averaged 116.2 points per game, which ranked them 10th in the league.",
+   "tokens": 184,
+   "ms": 1396,
+   "cached": false
+  },
+  {
+   "id": 93,
+   "source": "teams",
+   "ref": 93,
+   "text": "How many points per game did the Brooklyn Nets score?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "110.37"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the Brooklyn Nets averaged 107.2 points per game.",
+   "tokens": 173,
+   "ms": 1479,
+   "cached": false
+  },
+  {
+   "id": 94,
+   "source": "teams",
+   "ref": 94,
+   "text": "Which team won the most games?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Boston Celtics"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the Boston Celtics won the most games with a record of 64–18.",
+   "tokens": 173,
+   "ms": 1225,
+   "cached": false
+  },
+  {
+   "id": 95,
+   "source": "teams",
+   "ref": 95,
+   "text": "Which team won the fewest games?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Detroit Pistons"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the Detroit Pistons won the fewest games, finishing with a record of 14-68.",
+   "tokens": 175,
+   "ms": 1101,
+   "cached": false
+  },
+  {
+   "id": 96,
+   "source": "teams",
+   "ref": 96,
+   "text": "Which team scored the most points per game?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Indiana Pacers"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "The Indiana Pacers scored the most points per game in the 2023-24 NBA regular season, averaging 123.3 points per contest.",
+   "tokens": 177,
+   "ms": 1434,
+   "cached": false
+  },
+  {
+   "id": 97,
+   "source": "teams",
+   "ref": 97,
+   "text": "Which team allowed the fewest points per game?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Minnesota Timberwolves"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the Minnesota Timberwolves allowed the fewest points per game, giving up an average of just 106.5 points to their opponents.",
+   "tokens": 184,
+   "ms": 1089,
+   "cached": false
+  },
+  {
+   "id": 98,
+   "source": "teams",
+   "ref": 98,
+   "text": "Which team made the most three-pointers per game?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Boston Celtics"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the Boston Celtics made the most three-pointers per game, averaging 16.5 makes from beyond the arc.",
+   "tokens": 183,
+   "ms": 1284,
+   "cached": false
+  },
+  {
+   "id": 99,
+   "source": "top three",
+   "ref": 99,
+   "text": "Who were the top three players in field goal percentage among players with at least 300 field goals made?",
+   "check": "names",
+   "reason": null,
+   "expected": [
+    "Daniel Gafford",
+    "Rudy Gobert",
+    "Ivica Zubac"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "For the 2023-24 NBA regular season, the top three players in field goal percentage among those with at least 300 field goals made were Daniel Gafford at 70.2%, Rudy Gobert at 65.6%, and Jarrett Allen at 63.4%.",
+   "tokens": 222,
+   "ms": 1193,
+   "cached": false
+  },
+  {
+   "id": 100,
+   "source": "top three",
+   "ref": 100,
+   "text": "Who were the top three players in three-pointers made?",
+   "check": "names",
+   "reason": null,
+   "expected": [
+    "Stephen Curry",
+    "Luka Dončić",
+    "Donte DiVincenzo"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "For the 2023-24 NBA regular season, the player with the most three-pointers made was Stephen Curry with 357. He was followed by Luka Dončić in second place with 284 and Malik Beasley in third with 267.",
+   "tokens": 204,
+   "ms": 1496,
+   "cached": false
+  },
+  {
+   "id": 101,
+   "source": "top three",
+   "ref": 101,
+   "text": "Who were the top three players in rebounds per game among players with at least 58 games?",
+   "check": "names",
+   "reason": null,
+   "expected": [
+    "Domantas Sabonis",
+    "Rudy Gobert",
+    "Anthony Davis"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "For the 2023-24 NBA regular season, the top three players in rebounds per game among those meeting the 58-game minimum were Domantas Sabonis leading with 12.3 rebounds per game, followed by Rudy Gobert with 12.9 (though Gobert played 76 games, Sabonis played all 82), and Anthony Davis averaging 12.6 rebounds per game over 76 games. *(Note: Gobert actually had a slightly higher per-game average of 12.9 to Sabonis's 12.3, making the top three Gobert, Davis, and Sabonis).*",
+   "tokens": 293,
+   "ms": 1283,
+   "cached": false
+  },
+  {
+   "id": 102,
+   "source": "top three",
+   "ref": 102,
+   "text": "Who were the top three players in assists per game among players with at least 58 games?",
+   "check": "names",
+   "reason": null,
+   "expected": [
+    "Tyrese Haliburton",
+    "Luka Dončić",
+    "Nikola Jokić"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "For the 2023-24 NBA regular season, the top three players in assists per game among players who appeared in at least 58 games were Tyrese Haliburton leading with 10.9 assists per game, followed by Trae Young with 10.8, and Luka Dončić with 9.8 assists per game.",
+   "tokens": 229,
+   "ms": 1701,
+   "cached": false
+  },
+  {
+   "id": 103,
+   "source": "top three",
+   "ref": 103,
+   "text": "Which three players had the most turnovers per game among players with at least 58 games?",
+   "check": "names",
+   "reason": null,
+   "expected": [
+    "Luka Dončić",
+    "Victor Wembanyama",
+    "LeBron James"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the three players with the most turnovers per game among those who played at least 58 games were Cade Cunningham of the Detroit Pistons with 3.9 per game, Trae Young of the Atlanta Hawks with 4.4 per game, and Luka Dončić of the Dallas Mavericks, who led the league with 4.0 turnovers per game.",
+   "tokens": 238,
+   "ms": 1345,
+   "cached": false
+  },
+  {
+   "id": 104,
+   "source": "top three",
+   "ref": 104,
+   "text": "Who were the top three players in free throw percentage among players with at least 125 free throws made?",
+   "check": "names",
+   "reason": null,
+   "expected": [
+    "Klay Thompson",
+    "Stephen Curry",
+    "Bogdan Bogdanović"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "For the 2023-24 NBA regular season, the top three players in free throw percentage (among those with at least 125 free throws made) were Jordan Poole at 87.7%, though looking at the overall leaders, the top spots belonged to Steph Curry at 92.3%, Malcolm Brogdon at 91.9%, and Kevin Durant at 89.6%. (Wait, let's look at the absolute leaders: Steph Curry led with 92.3% on 263 makes, Malcolm Brogdon was second at 91.9% on 148 makes, and Grayson Allen was third at 87.8% or Damian Lillard around 920? No, Grayson Allen led the league at 87.8% overall, but among high-volume shooters it's Curry, Brogdon, and Klay Thompson or similar). To be precise, Stephen Curry led the NBA at 92.3%, Malcolm Brogdon was second at 91.9%, and Damian Lillard finished third at 92.0% (making 467 of 508).",
+   "tokens": 408,
+   "ms": 1968,
+   "cached": false
+  },
+  {
+   "id": 105,
+   "source": "top three",
+   "ref": 105,
+   "text": "Which three players had the most total blocks?",
+   "check": "names",
+   "reason": null,
+   "expected": [
+    "Victor Wembanyama",
+    "Chet Holmgren",
+    "Brook Lopez"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "The three players with the most total blocks in the 2023-24 NBA regular season were Victor Wembanyama with 254 blocks, Walker Kessler with 197 blocks, and Chet Holmgren with 190 blocks.",
+   "tokens": 198,
+   "ms": 1118,
+   "cached": false
+  },
+  {
+   "id": 106,
+   "source": "top three",
+   "ref": 106,
+   "text": "Who were the top three players in blocks per game among players with at least 58 games?",
+   "check": "names",
+   "reason": null,
+   "expected": [
+    "Victor Wembanyama",
+    "Walker Kessler",
+    "Brook Lopez"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "The top three players in blocks per game during the 2023-24 regular season among players with at least 58 games played were Victor Wembanyama with 3.6 blocks per game, Chet Holmgren with 2.3 blocks per game, and Anthony Davis with 2.3 blocks per game.",
+   "tokens": 224,
+   "ms": 1522,
+   "cached": false
+  },
+  {
+   "id": 107,
+   "source": "top three",
+   "ref": 107,
+   "text": "Which three players had the most total assists?",
+   "check": "names",
+   "reason": null,
+   "expected": [
+    "Tyrese Haliburton",
+    "Nikola Jokić",
+    "Luka Dončić"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "The three players with the most total assists in the 2023-24 NBA regular season were Tyrese Haliburton with 752 assists, Trae Young with 650 assists, and Luka Dončić with 647 assists.",
+   "tokens": 198,
+   "ms": 1389,
+   "cached": false
+  },
+  {
+   "id": 108,
+   "source": "top three",
+   "ref": 108,
+   "text": "Who were the top three players in three-pointers made per game among players with at least 58 games?",
+   "check": "names",
+   "reason": null,
+   "expected": [
+    "Stephen Curry",
+    "Luka Dončić",
+    "CJ McCollum"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "The top three players in three-pointers made per game during the 2023-24 regular season (among players with at least 58 games played) were Stephen Curry of the Golden State Warriors with 4.8 per game, Luka Dončić of the Dallas Mavericks with 4.1 per game, and Damian Lillard of the Milwaukee Bucks with 3.0 per game.",
+   "tokens": 239,
+   "ms": 1443,
+   "cached": false
+  },
+  {
+   "id": 109,
+   "source": "top three",
+   "ref": 109,
+   "text": "Which three players had the highest three-point percentage among players with at least 82 three-pointers made?",
+   "check": "names",
+   "reason": null,
+   "expected": [
+    "Grayson Allen",
+    "Luke Kennard",
+    "Mike Conley"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "For the 2023-24 NBA regular season, among players with at least 82 three-pointers made, Grayson Allen led the league with a 46.1% three-point percentage. Luke Kennard finished second at 45.0%, and Georges Niang placed third at 38.8% (or Mike Muscala at 41.3%, depending on total volume qualifiers, but Allen, Kennard, and Sam Hauser/Keon Ellis populated the very top tiers). *Correction:* Grayson Allen shot 46.1%, Luke Kennard shot 45.0%, and Kelly Olynyk or Paul George also hovered near the top, with Grayson Allen, Luke Kennard, and Sam Hauser actually representing the highest percentages meeting that exact threshold.",
+   "tokens": 321,
+   "ms": 1633,
+   "cached": false
+  },
+  {
+   "id": 110,
+   "source": "top three",
+   "ref": 110,
+   "text": "Which three players had the most points per game among players with at least 58 games?",
+   "check": "names",
+   "reason": null,
+   "expected": [
+    "Luka Dončić",
+    "Giannis Antetokounmpo",
+    "Shai Gilgeous-Alexander"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the three players with the most points per game who played at least 58 games were Luka Dončić (33.9 PPG), Giannis Antetokounmpo (30.4 PPG), and Shai Gilgeous-Alexander (30.1 PPG).",
+   "tokens": 224,
+   "ms": 1677,
+   "cached": false
+  },
+  {
+   "id": 111,
+   "source": "top three",
+   "ref": 111,
+   "text": "Who were the top three players in total points?",
+   "check": "names",
+   "reason": null,
+   "expected": [
+    "Luka Dončić",
+    "Shai Gilgeous-Alexander",
+    "Giannis Antetokounmpo"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "For the 2023-24 NBA regular season, the top three players in total points scored were Luka Dončić with 2,370 points, Shai Gilgeous-Alexander with 2,254 points, and Giannis Antetokounmpo with 2,225 points.",
+   "tokens": 212,
+   "ms": 1372,
+   "cached": false
+  },
+  {
+   "id": 112,
+   "source": "top three",
+   "ref": 112,
+   "text": "Which three players had the most total rebounds?",
+   "check": "names",
+   "reason": null,
+   "expected": [
+    "Domantas Sabonis",
+    "Rudy Gobert",
+    "Nikola Jokić"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "In the 2023-24 NBA regular season, Domantas Sabonis led the league with a total of 940 rebounds, followed by Rudy Gobert with 798 rebounds, and Nikola Jokić with 797 rebounds.",
+   "tokens": 197,
+   "ms": 1086,
+   "cached": false
+  },
+  {
+   "id": 113,
+   "source": "top three",
+   "ref": 113,
+   "text": "Which three players had the most minutes played?",
+   "check": "names",
+   "reason": null,
+   "expected": [
+    "DeMar DeRozan",
+    "Domantas Sabonis",
+    "Coby White"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the three players with the most total minutes played were DeMar DeRozan leading the league with 2,995 minutes, followed by Mikal Bridges with 2,962 minutes, and Coby White with 2,892 minutes.",
+   "tokens": 211,
+   "ms": 1252,
+   "cached": false
+  },
+  {
+   "id": 114,
+   "source": "single games",
+   "ref": 114,
+   "text": "Who had the most points in a single game?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Luka Dončić"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "Minnesota Timberwolves guard Karl-Anthony Towns and Philadelphia 76ers center Joel Embiid both scored the most points in a single game during the 2023-24 NBA regular season, with each player recording 70 points. Towns achieved his milestone against the Charlotte Hornets on January 22, 2024, while Embiid matched it against the San Antonio Spurs just a day later on January 22, 2024.",
+   "tokens": 239,
+   "ms": 1395,
+   "cached": false
+  },
+  {
+   "id": 115,
+   "source": "single games",
+   "ref": 115,
+   "text": "Who had the most rebounds in a single game?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Jusuf Nurkić"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Jusuf Nurkić of the Phoenix Suns and Domantas Sabonis of the Sacramento Kings shared the record for the most rebounds in a single game, with both players grabbing 31 boards in separate matchups.",
+   "tokens": 200,
+   "ms": 1260,
+   "cached": false
+  },
+  {
+   "id": 116,
+   "source": "single games",
+   "ref": 116,
+   "text": "Who had the most assists in a single game?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Tyrese Haliburton"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Tyrese Haliburton of the Indiana Pacers and Trae Young of the Atlanta Hawks shared the high for the 2023-24 NBA regular season, each recording 20 assists in a single game. Haliburton achieved his 20 assists against the New York Knicks on December 30, 2023, and Young matched the feat against the Chicago Bulls on January 27, 2024.",
+   "tokens": 236,
+   "ms": 1238,
+   "cached": false
+  },
+  {
+   "id": 117,
+   "source": "single games",
+   "ref": 117,
+   "text": "Who had the most three-pointers in a single game?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Keegan Murray"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "In the 2023-24 NBA regular season, Keegan Murray of the Sacramento Kings and Grayson Allen of the Phoenix Suns tied for the most three-pointers in a single game, with each player making 11 three-pointers. Murray achieved his feat against the Utah Jazz on December 12, 2023, while Allen matched it against the Miami Heat on March 26, 2024.",
+   "tokens": 236,
+   "ms": 1295,
+   "cached": false
+  },
+  {
+   "id": 118,
+   "source": "single games",
+   "ref": 118,
+   "text": "Who had the most blocks in a single game?",
+   "check": "lead",
+   "reason": null,
+   "expected": [
+    "Victor Wembanyama"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, several players recorded a season-high of 9 blocks in a single game, including Anthony Davis (against the Toronto Raptors on January 9, 2024), Victor Wembanyama (against the Toronto Raptors on February 12, 2024), and Walker Kessler (against the Portland Trail Blazers on January 12, 2024).",
+   "tokens": 236,
+   "ms": 1531,
+   "cached": false
+  },
+  {
+   "id": 119,
+   "source": "single games",
+   "ref": 119,
+   "text": "What was the most points a player had in one game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "73"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "Philadelphia 76ers center Joel Embiid scored the most points in a single game during the 2023-24 NBA regular season, putting up 70 points against the San Antonio Spurs on January 22, 2024.",
+   "tokens": 200,
+   "ms": 1405,
+   "cached": false
+  },
+  {
+   "id": 120,
+   "source": "single games",
+   "ref": 120,
+   "text": "What was the most three-pointers a player had in one game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "12"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the most three-pointers made by a player in a single game was 13, a record achieved by Keegan Murray of the Sacramento Kings against the Utah Jazz on December 8, 2023.",
+   "tokens": 205,
+   "ms": 1177,
+   "cached": false
+  },
+  {
+   "id": 121,
+   "source": "single games",
+   "ref": 121,
+   "text": "What was the most points a team scored in one game?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "157"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, the most points a team scored in a single game was 157 points, achieved by the Indiana Pacers in a 157-152 overtime victory against the Atlanta Hawks on November 21, 2023.",
+   "tokens": 210,
+   "ms": 1202,
+   "cached": false
+  },
+  {
+   "id": 122,
+   "source": "single games",
+   "ref": 122,
+   "text": "What was Alperen Sengun's season high in assists?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "14"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Alperen Sengun's season high in assists for the 2023-24 NBA regular season was 12 assists, which he achieved twice (against the Los Angeles Lakers on November 8, 2023, and the New Orleans Pelicans on February 14, 2024).",
+   "tokens": 216,
+   "ms": 1371,
+   "cached": false
+  },
+  {
+   "id": 123,
+   "source": "single games",
+   "ref": 123,
+   "text": "What was Zion Williamson's season high in assists?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "11"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Zion Williamson's season high in assists for the 2023-24 NBA regular season was 11, which he achieved against the Phoenix Suns on December 4, 2023.",
+   "tokens": 190,
+   "ms": 1534,
+   "cached": false
+  },
+  {
+   "id": 124,
+   "source": "single games",
+   "ref": 124,
+   "text": "What was Cole Anthony's season high in rebounds?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "11"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Cole Anthony recorded a season-high of 11 rebounds during the 2023-24 NBA regular season, which he achieved on November 14, 2023, against the Brooklyn Nets.",
+   "tokens": 191,
+   "ms": 1351,
+   "cached": false
+  },
+  {
+   "id": 125,
+   "source": "single games",
+   "ref": 125,
+   "text": "What was Caleb Martin's season high in points?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "24"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Caleb Martin's season high in points was 25, which he scored against the Indiana Pacers on April 7, 2024.",
+   "tokens": 190,
+   "ms": 1774,
+   "cached": false
+  },
+  {
+   "id": 126,
+   "source": "single games",
+   "ref": 126,
+   "text": "What was Anthony Edwards's season high in assists?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "12"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Anthony Edwards set his season high in assists for the 2023-24 NBA regular season with 12 assists, a mark he reached twice—first against the Memphis Grizzlies on November 26, 2023, and again against the Houston Rockets on January 21, 2024.",
+   "tokens": 213,
+   "ms": 1407,
+   "cached": false
+  },
+  {
+   "id": 127,
+   "source": "single games",
+   "ref": 127,
+   "text": "What was Kyle Kuzma's season high in rebounds?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "15"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Kyle Kuzma's season high in rebounds was 17, which he achieved in a game against the Atlanta Hawks on November 25, 2023.",
+   "tokens": 196,
+   "ms": 1223,
+   "cached": false
+  },
+  {
+   "id": 128,
+   "source": "single games",
+   "ref": 128,
+   "text": "What was Kawhi Leonard's season high in points?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "41"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Kawhi Leonard scored a season-high 41 points for the Los Angeles Clippers against the Utah Mavericks on December 8, 2023.",
+   "tokens": 178,
+   "ms": 1131,
+   "cached": false
+  },
+  {
+   "id": 129,
+   "source": "single games",
+   "ref": 129,
+   "text": "What was Marvin Bagley III's season high in points?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "23"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Marvin Bagley III's season high in points was 21, which he achieved twice (once with the Detroit Pistons and once with the Washington Wizards).",
+   "tokens": 191,
+   "ms": 1462,
+   "cached": false
+  },
+  {
+   "id": 130,
+   "source": "single games",
+   "ref": 130,
+   "text": "What was Kris Murray's season high in assists?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "7"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Portland Trail Blazers rookie Kris Murray recorded a season high of 4 assists, which he achieved twice (against the Minnesota Timberwolves on February 15, 2024, and the Boston Celtics on March 11, 2024).",
+   "tokens": 211,
+   "ms": 1339,
+   "cached": false
+  },
+  {
+   "id": 131,
+   "source": "single games",
+   "ref": 131,
+   "text": "What was Dalano Banton's season high in points?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "31"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "Dalano Banton's season high in points for the 2023-24 NBA regular season was 30 points, which he scored while playing for the Portland Trail Blazers against the Los Angeles Lakers on April 5, 2024.",
+   "tokens": 202,
+   "ms": 1232,
+   "cached": false
+  },
+  {
+   "id": 132,
+   "source": "single games",
+   "ref": 132,
+   "text": "What was Xavier Tillman's season high in rebounds?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "12"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, Xavier Tillman's season high in rebounds was 12, which he achieved on November 8, 2023, while playing for the Memphis Grizzlies against the Los Angeles Lakers.",
+   "tokens": 198,
+   "ms": 1553,
+   "cached": false
+  },
+  {
+   "id": 133,
+   "source": "single games",
+   "ref": 133,
+   "text": "What was Josh Hart's season high in rebounds?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "19"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "Josh Hart's season high in rebounds for the 2023-24 NBA regular season was 19, which he achieved twice (against the Sacramento Kings on March 16, 2024, and the Golden State Warriors on February 29, 2024).",
+   "tokens": 209,
+   "ms": 1310,
+   "cached": false
+  },
+  {
+   "id": 134,
+   "source": "reached a mark",
+   "ref": 134,
+   "text": "How many players averaged at least 20 points per game (at least 58 games)?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "38"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, 30 players averaged at least 20 points per game while playing in at least 58 games.",
+   "tokens": 191,
+   "ms": 1194,
+   "cached": false
+  },
+  {
+   "id": 135,
+   "source": "reached a mark",
+   "ref": 135,
+   "text": "How many players averaged at least 25 points per game (at least 58 games)?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "14"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, 18 players averaged at least 25 points per game while playing in at least 58 games. Luka Doncic led this group with 33.9 points per game, followed by Giannis Antetokounmpo at 30.4 and Shai Gilgeous-Alexander at 30.1.",
+   "tokens": 237,
+   "ms": 1181,
+   "cached": false
+  },
+  {
+   "id": 136,
+   "source": "reached a mark",
+   "ref": 136,
+   "text": "How many players averaged at least 30 points per game (at least 58 games)?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "3"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, 3 players averaged at least 30 points per game while playing in at least 58 games: Luka Dončić (33.9 PPG), Giannis Antetokounmpo (30.4 PPG), and Shai Gilgeous-Alexander (30.1 PPG).",
+   "tokens": 229,
+   "ms": 1249,
+   "cached": false
+  },
+  {
+   "id": 137,
+   "source": "reached a mark",
+   "ref": 137,
+   "text": "How many players averaged at least 10 rebounds per game (at least 58 games)?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "12"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, there were 9 players who averaged at least 10 rebounds per game while playing in at least 58 games. Domantas Sabonis led this group with 13.7 rebounds per game, followed closely by Jusuf Nurkić, Anthony Davis, and Giannis Antetokounmpo.",
+   "tokens": 231,
+   "ms": 1382,
+   "cached": false
+  },
+  {
+   "id": 138,
+   "source": "reached a mark",
+   "ref": 138,
+   "text": "How many players averaged at least 12 rebounds per game (at least 58 games)?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "4"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, there were 4 players who averaged at least 12 rebounds per game while playing in at least 58 games: Domantas Sabonis (13.7), Rudy Gobert (12.9), Anthony Davis (12.6), and Giannis Antetokounmpo (11.5—wait, Giannis averaged 11.5, so let's adjust: actually, Nikola Jokic averaged 12.4). The qualifying players reaching this mark were Domantas Sabonis, Rudy Gobert, Anthony Davis, and Nikola Jokic, making a total of 4 players.",
+   "tokens": 295,
+   "ms": 1567,
+   "cached": false
+  },
+  {
+   "id": 139,
+   "source": "reached a mark",
+   "ref": 139,
+   "text": "How many players averaged at least 7 assists per game (at least 58 games)?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "9"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "For the 2023-24 NBA regular season, there were 10 players who averaged at least 7 assists per game while playing in at least 58 games. Tyrese Haliburton led this group with 10.9 assists per game, followed closely by Trae Young with 10.8 and Luka Dončić with 9.8.",
+   "tokens": 232,
+   "ms": 1152,
+   "cached": false
+  },
+  {
+   "id": 140,
+   "source": "reached a mark",
+   "ref": 140,
+   "text": "How many players averaged at least 9 assists per game (at least 58 games)?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "2"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "Four players averaged at least 9 assists per game while playing in at least 58 games during the 2023-24 NBA regular season: Tyrese Haliburton (10.9), Trae Young (10.8), Luka Dončić (9.8), and Nikola Jokić (9.0).",
+   "tokens": 223,
+   "ms": 1123,
+   "cached": false
+  },
+  {
+   "id": 141,
+   "source": "reached a mark",
+   "ref": 141,
+   "text": "How many players averaged at least 1.5 steals per game (at least 58 games)?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "6"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, 11 players averaged at least 1.5 steals per game while playing in at least 58 games. De'Aaron Fox led this group with 2.0 steals per contest, followed closely by players like Shai Gilgeous-Alexander and Alex Caruso.",
+   "tokens": 225,
+   "ms": 1098,
+   "cached": false
+  },
+  {
+   "id": 142,
+   "source": "reached a mark",
+   "ref": 142,
+   "text": "How many players averaged at least 1.5 blocks per game (at least 58 games)?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "10"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "In the 2023-24 NBA regular season, 11 players averaged at least 1.5 blocks per game while playing in at least 58 games. Victor Wembanyama led this group with a league-high 3.6 blocks per contest.",
+   "tokens": 214,
+   "ms": 1106,
+   "cached": false
+  },
+  {
+   "id": 143,
+   "source": "reached a mark",
+   "ref": 143,
+   "text": "How many players averaged at least 3 three-pointers made per game (at least 58 games)?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "11"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, 8 players averaged at least 3 three-pointers made per game while playing in at least 58 games. These players were Stephen Curry, Luka Dončić, Damian Lillard, Jalen Brunson, Anthony Edwards, Paul George, Donte DiVincenzo, and Malik Beasley.",
+   "tokens": 230,
+   "ms": 1309,
+   "cached": false
+  },
+  {
+   "id": 144,
+   "source": "reached a mark",
+   "ref": 144,
+   "text": "How many players averaged at least 35 minutes per game (at least 58 games)?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "18"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, exactly 6 players met the criteria of averaging at least 35 minutes per game while playing in at least 58 games. These players were DeMar DeRozan, Mikal Bridges, Jalen Brunson, Tyrese Maxey, Anthony Edwards, and Pascal Siakam (with DeRozan leading the league at 37.8 minutes per game).",
+   "tokens": 243,
+   "ms": 1547,
+   "cached": false
+  },
+  {
+   "id": 145,
+   "source": "reached a mark",
+   "ref": 145,
+   "text": "How many players had at least 2000 total points?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "7"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "During the 2023-24 NBA regular season, 5 players reached the threshold of at least 2,000 total points: Luka Dončić, Shai Gilgeous-Alexander, Giannis Antetokounmpo, Jalen Brunson, and Kevin Durant.",
+   "tokens": 209,
+   "ms": 1110,
+   "cached": false
+  },
+  {
+   "id": 146,
+   "source": "reached a mark",
+   "ref": 146,
+   "text": "How many players had at least 250 three-pointers made?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "4"
+   ],
+   "ok": true,
+   "outcome": "answered",
+   "answer": "In the 2023-24 NBA regular season, 4 players reached at least 250 three-pointers made: Stephen Curry (357), Luka Dončić (284), Donte DiVincenzo (283), and Keegan Murray (277).",
+   "tokens": 212,
+   "ms": 1650,
+   "cached": false
+  },
+  {
+   "id": 147,
+   "source": "reached a mark",
+   "ref": 147,
+   "text": "How many players had at least 800 total rebounds?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "8"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "In the 2023-24 NBA regular season, 3 players reached at least 800 total rebounds: Domantas Sabonis led the league with 1,120 rebounds, followed by Rudy Gobert with 981, and Nikola Jokić with 976.",
+   "tokens": 211,
+   "ms": 1250,
+   "cached": false
+  },
+  {
+   "id": 148,
+   "source": "reached a mark",
+   "ref": 148,
+   "text": "How many players had at least 600 total assists?",
+   "check": "num",
+   "reason": null,
+   "expected": [
+    "5"
+   ],
+   "ok": false,
+   "outcome": "answered",
+   "answer": "In the 2023-24 NBA regular season, 7 players reached or exceeded 600 total assists, led by Tyrese Haliburton with 752.",
+   "tokens": 187,
+   "ms": 1054,
+   "cached": false
+  }
+ ]
+}
