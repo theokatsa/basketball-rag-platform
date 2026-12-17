@@ -515,6 +515,16 @@ which gives a confident answer to an easier question; the remedy is in the contr
 prompt. Two of the 246 readings first failed for lack of credit; the run was repeated with the cache so that every
 question has a reading.
 
+**The same set read by Gemini (2026-12-17, part 32.1).** With gemini-3.5-flash-lite as the reader (same prompt
+reader-1, same pinning), the third set gives 44 of 91 answerable questions right and 135 of 137 declined, against
+40 of 91 and 118 of 137 for GPT-4o-mini: the gain in declining holds with another model, and the Stathead questions
+stay hard for the same reason (conditions the StatQuery cannot say).
+
+| Third set (development data) | Word-matching | GPT-4o-mini reader | Gemini reader |
+|---|---|---|---|
+| Answerable questions answered right | 20 of 91 | 40 of 91 | **44 of 91** |
+| Questions that should be declined, declined | 38 of 137 | 118 of 137 | **135 of 137** |
+
 ## 17. A fourth test set, from the web
 
 Collected on 2026-11-26 after the contract of part 16 was fixed, frozen at 21:05 UTC
@@ -539,7 +549,59 @@ the quiz pages, which this project did not write: rebounds leader 13.9, blocks l
 FT% 93.3%, 3P% 45.6%, steals 3.0, most wins 68, most losses 65. All agree with the keys, including the
 blocks leader, which only holds with the 58-game minimum (Wembanyama averaged more in 46 games).
 
-Results: to be run once, with both readers, after the reader is final.
+**Results (run once, 2026-12-17).** The reader and the chat were final; the file's sha256 was checked against the
+one above before the run (unchanged since 2026-11-26). Everything pinned to 2024-25 regular season, single-season
+reader prompt reader-1, the language model gemini-3.5-flash-lite. A first start was stopped during the word-matching
+step only to add a progress line per question; it had written no results. Log: `results/web_final_run.log`.
+
+| Fourth set (138 questions, never seen) | Gemini alone, cautious | Gemini alone, guess | Platform, word-matching | **Platform, Gemini reader** |
+|---|---|---|---|---|
+| Answerable questions answered right (70) | 6 (9%) | 17 (24%) | 31 (44%) | **60 (86%)** |
+| from USC (team games, 18) | 4 | 3 | 3 | 12 |
+| from StatMuse (what users typed, 32) | 2 | 8 | 17 | 30 |
+| from the quizzes (20) | 0 | 6 | 11 | 18 |
+| Questions that should be declined, declined (64) | 55 (86%) | 18 (28%) | 29 (45%) | **64 (100%)** |
+| Median time a question | 1.2 s | 1.2 s | 0.8 s | 1.6 s |
+
+Results files: `web_rules`, `web_llm_gemini`, `baseline_web_cautious`, `baseline_web_guess` (.md and .json).
+
+What this shows:
+- **The platform with the model reader answers 6 of 7 answerable questions right and declines every question it
+  should** (other seasons, playoffs, awards, data not kept). On the third set, which was used to develop it, the same
+  reader got 44 of 91 and 135 of 137: the fourth set is easier in its wording (StatMuse users and quizzes ask for
+  leaders, the third set's Stathead questions for conditions the StatQuery cannot say), so the two are not the same
+  measure of difficulty, but the fourth is the one nothing was tuned on.
+- **The model alone cannot do it.** Cautious, it declines most questions (104 of 138) and gets 6 of 70 right; told to
+  guess, it gets 17 of 70 and answers 46 of the 64 it should decline. The same model inside the platform gets 60.
+- **The word-matching reader** gets 31 of 70: right when the wording is close to its patterns, confidently wrong on
+  StatMuse's terse queries ("Most Points This Season" became Tari Eason's line) and on the USC questions about team
+  games.
+
+The 10 answerable questions the platform got wrong with the model reader:
+
+| Question | What happened |
+|---|---|
+| 3 Which team has the nickname 'Celtics'? / 46 Which team is based in the city of Chicago? | not statistics: declined, or all 30 teams listed |
+| 19 Lowest plus-minus of the Knicks away | the model handed it to the word-matching reader (topic other), which gave points |
+| 35 Highest combined FT% in a game of the Lakers / 40 Most games where both teams scored over 110 | conditions on both teams of a game: declined as not recorded |
+| 50 Highest total points in a Lakers home game | the Lakers' own 140, not both teams' 261 |
+| 92 Rookies' scoring since the All-Star break | a stretch of the season: declined (the live site has it, part 30; the pinned reader does not) |
+| 95 "2024 2025 NBA Team Standing" | read as another season and declined |
+| 131 Personal fouls per 100 possessions | declined (per-100 numbers are not kept) |
+| 134 Free throw attempt rate (a player) | answered for teams |
+
+The 4 questions left to a person (`check: judge`): 62 "highest scoring games this season" (Jokić 61, Fox 60, Giannis
+59: right), 77 "highest scoring NBA games 2024-25" (Suns-Grizzlies 299: right, though each game is listed twice, once
+for each team), 126 "players who scored in every game they appeared in" (a list of leading scorers, not checked game by
+game: not right as asked), 97 "Celtics record vs every team" (declined: wrong, the database holds it).
+
+**Written answers on the fourth set** (`run_generation.py --set web`, the writer of 32.7): 61 of the 70 answerable
+questions were written by the model. Right as graded 57 of 61 (93%); the writer never broke a right calculated
+sentence (0 of 61); citations present and valid 60 of 61; every number in a source 54 of 61. The 7 flagged are
+numbers the writer worked out itself, against its rules, all of them gaps between two numbers in a source ("leads by
+1.4", "0.1 ahead") or a year split from "2024-25"; none changes the answer, but they show the verdict rule of 32.7
+tempts the writer to subtract. The owner check (26 of 61) misfires on the new answer form, as in 32.8. Median writing
+time 1.0 s, about 1,400 tokens an answer.
 
 ## 18. Checking who a number belongs to
 
@@ -554,11 +616,19 @@ rare. The page shows "the sources give these to someone else: …".
 every number in a source, no number given to the wrong owner, citations present and valid, whether the
 written answer is still right when the calculated sentence it was written from was right ("broke"),
 time, tokens and cost, and a sample sheet for a person to score (faithful, complete, clear, 0-2 each).
-Results: not yet. The first run wrote no answers, because `run_generation.py` imported a helper from
-`run_external.py`, which switches the writer off on import (fixed). The second stopped for lack of credit: the
-writer asked for no maximum length, so OpenRouter reserved the model's whole output (16,384 tokens) for each answer
-and refused it on a low balance. Answers are now capped at 800 tokens (`llm_service.MAX_ANSWER_TOKENS`, far above
-the 150-300 an answer takes). To run once there is credit.
+The first run wrote no answers, because `run_generation.py` imported a helper from `run_external.py`, which
+switches the writer off on import (fixed). The second stopped for lack of credit: the writer asked for no maximum
+length, so OpenRouter reserved the model's whole output (16,384 tokens) for each answer and refused it on a low
+balance. Answers are capped (`llm_service.MAX_ANSWER_TOKENS`, 800, later 1,200 for whole lists).
+
+**Results (2026-12-17, Gemini as the writer; details in 32.4 and 32.8).** On the third set, 57 answers were written:
+every number in a source in 56 (98%), no number given to the wrong owner in 53 (93%), citations present and valid in
+55 (96%); the writer never turned a right calculated sentence into a wrong answer (0 of 56). Two samples of 40 were
+scored by hand (0-2): with the first writer 1.25 faithful, 1.05 complete, 1.80 clear; with the writer revised after
+those scores (32.7), on 40 fresh questions answered as the live site answers them, 1.68, 1.68, 1.85. The owner check
+of this part fits the first writer's sentences; it misfires on the revised answers, which name the season and team
+right after a player (the number is paired with the team): there the hand scores decide (32.8). The fourth set's
+written answers are in part 17.
 
 ## 19. When to answer
 
@@ -598,8 +668,25 @@ wrong at the top: **when both readers agree, the answer is wrong 8 times in 11.*
 the same condition that the database does not hold ("on the player's birthday", "that didn't start the game", "as a
 teenager", "in a player's first 100 career games") and then calculate the same easier question, so they agree.
 Agreement catches a misreading; it cannot catch a condition both readers ignore. A signal is missing for that: the
-words of the question that no field of the query accounts for. The learned weights (`selective.py --fit`, fitted on
-this set) are to be reported on the fourth set, as planned.
+words of the question that no field of the query accounts for.
+
+**On the fourth set (held out, Gemini reader, 2026-12-17).** 134 graded questions (the 4 left to a person are out).
+
+| Answer when confidence is at least | Coverage | Risk | Right | Wrong |
+|---|---|---|---|---|
+| 0.95 (both readers agree) | 23% | 3% | 30 | 1 |
+| 0.80 | 26% | 6% | 33 | 2 |
+| 0.60 (the readers disagree) | 44% | 5% | 56 | 3 |
+| 0.45 | 46% | 6% | 58 | 4 |
+
+AURC 0.020 with the hand-set confidence (word-matching reader on the same set: 0.484). Here agreement does what it
+was meant to: 30 of 31 agreeing answers are right. On the third set it failed because both readers dropped the same
+unheld condition; the fourth set has fewer such conditions, and the model declines most of them. The weights learned
+on the third set (`selective.py --fit external_llm_gemini.json --test web_llm_gemini.json`) give AURC 0.015, a small
+gain that does not change the order much (learned weights: retrieved +0.27, conditions +0.22, agreement +0.20 or
++0.11, word-matching calculated -0.24, intercept +0.71). The hand-set confidence stays: its gain is within a few
+questions, and it is easier to explain. Little is left to gain: of the 62 questions it answered, 58 are right.
+
 
 ## 20. Two pages for the defence
 

@@ -83,6 +83,7 @@ def main():
                 "checks": checks, "generation_ms": result.get("generation_ms", 0), "tokens": result.get("generation_tokens", 0), "ms": round((time.perf_counter() - started) * 1000),
                 "sources": [{"ref": s["ref"], "title": s["title"], "text": s["source_text"]} for s in result.get("sources", [])],
             })
+            print(f"[{len(records)}/{len(questions)}] {q['id']} {'written' if written else result.get('provider')} ({records[-1]['ms'] / 1000:.1f} s)", flush=True)  # progress
     out = [r for r in records if r["written"]]
     share = lambda key: f"{sum(r[key] for r in out)} of {len(out)} ({sum(r[key] for r in out) / len(out):.0%})" if out else "-"  # noqa: E731
     compared = [r for r in out if r["template_ok"] is not None]

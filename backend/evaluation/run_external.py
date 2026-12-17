@@ -102,6 +102,8 @@ def main():
                             "reader": result.get("reader", ""), "reader_note": result.get("reader_note", ""), "confidence": result.get("confidence"),
                             "signals": result.get("signals", {}), "query": result.get("query"), "understood": result.get("understood", ""),
                             "reader_tokens": result.get("reader_tokens", 0), "reader_ms": result.get("reader_ms", 0)})
+            mark = {True: "right", False: "WRONG", None: "to read"}[ok]
+            print(f"[{len(records)}/{len(questions)}] {q['id']} {outcome(result['provider'])}, {mark} ({ms / 1000:.1f} s)", flush=True)  # progress
             if args.show and ok is False:
                 print(f"\nWRONG {q['id']}. {q['text']}\n   expected {q['check']} {expected[:6]}\n   got [{result['provider']}] {result['answer'][:260]}")
 
