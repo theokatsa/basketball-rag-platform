@@ -1,0 +1,324 @@
+{
+ "settings": {
+  "base": "http://localhost:8003",
+  "pid": 8876,
+  "levels": "1,5,10,25,50,100",
+  "seconds": 60,
+  "warmup": 10,
+  "think": 1.0,
+  "seed": 20261217,
+  "name": "load_test"
+ },
+ "levels": [
+  {
+   "scouts": 1,
+   "seconds": 60.5,
+   "pages": 30,
+   "requests": 112,
+   "pages_per_s": 0.5,
+   "requests_per_s": 1.85,
+   "page_p50_ms": 994,
+   "page_p95_ms": 1635,
+   "request_p50_ms": 506,
+   "request_p95_ms": 1433,
+   "errors": 1,
+   "error_share": 0.0089,
+   "server_cpu_cores": 0.23,
+   "server_mb_max": 619,
+   "by_page": {
+    "chat": {
+     "n": 5,
+     "p50_ms": 994,
+     "p95_ms": 3551
+    },
+    "game": {
+     "n": 1,
+     "p50_ms": 1437,
+     "p95_ms": 1437
+    },
+    "home": {
+     "n": 2,
+     "p50_ms": 74,
+     "p95_ms": 80
+    },
+    "player": {
+     "n": 13,
+     "p50_ms": 1137,
+     "p95_ms": 1448
+    },
+    "team": {
+     "n": 4,
+     "p50_ms": 460,
+     "p95_ms": 518
+    },
+    "top": {
+     "n": 5,
+     "p50_ms": 978,
+     "p95_ms": 1635
+    }
+   },
+   "statuses": {
+    "500": 1
+   }
+  },
+  {
+   "scouts": 5,
+   "seconds": 60.3,
+   "pages": 102,
+   "requests": 354,
+   "pages_per_s": 1.69,
+   "requests_per_s": 5.87,
+   "page_p50_ms": 1461,
+   "page_p95_ms": 5119,
+   "request_p50_ms": 610,
+   "request_p95_ms": 4118,
+   "errors": 4,
+   "error_share": 0.0113,
+   "server_cpu_cores": 0.62,
+   "server_mb_max": 516,
+   "by_page": {
+    "chat": {
+     "n": 14,
+     "p50_ms": 1811,
+     "p95_ms": 2573
+    },
+    "game": {
+     "n": 10,
+     "p50_ms": 4359,
+     "p95_ms": 11537
+    },
+    "home": {
+     "n": 10,
+     "p50_ms": 98,
+     "p95_ms": 744
+    },
+    "player": {
+     "n": 42,
+     "p50_ms": 1700,
+     "p95_ms": 5845
+    },
+    "team": {
+     "n": 10,
+     "p50_ms": 438,
+     "p95_ms": 1258
+    },
+    "top": {
+     "n": 16,
+     "p50_ms": 1262,
+     "p95_ms": 4966
+    }
+   },
+   "statuses": {
+    "500": 3,
+    "ReadError": 1
+   }
+  },
+  {
+   "scouts": 10,
+   "seconds": 60.4,
+   "pages": 99,
+   "requests": 336,
+   "pages_per_s": 1.64,
+   "requests_per_s": 5.56,
+   "page_p50_ms": 3245,
+   "page_p95_ms": 17593,
+   "request_p50_ms": 2197,
+   "request_p95_ms": 15921,
+   "errors": 3,
+   "error_share": 0.0089,
+   "server_cpu_cores": 0.56,
+   "server_mb_max": 527,
+   "by_page": {
+    "chat": {
+     "n": 14,
+     "p50_ms": 2935,
+     "p95_ms": 3836
+    },
+    "game": {
+     "n": 12,
+     "p50_ms": 15923,
+     "p95_ms": 20930
+    },
+    "home": {
+     "n": 11,
+     "p50_ms": 324,
+     "p95_ms": 1442
+    },
+    "player": {
+     "n": 37,
+     "p50_ms": 4534,
+     "p95_ms": 17310
+    },
+    "team": {
+     "n": 14,
+     "p50_ms": 475,
+     "p95_ms": 2176
+    },
+    "top": {
+     "n": 11,
+     "p50_ms": 5276,
+     "p95_ms": 8121
+    }
+   },
+   "statuses": {
+    "500": 3
+   }
+  },
+  {
+   "scouts": 25,
+   "seconds": 60.4,
+   "pages": 46,
+   "requests": 133,
+   "pages_per_s": 0.76,
+   "requests_per_s": 2.2,
+   "page_p50_ms": 13122,
+   "page_p95_ms": 40224,
+   "request_p50_ms": 13173,
+   "request_p95_ms": 32075,
+   "errors": 1,
+   "error_share": 0.0075,
+   "server_cpu_cores": 0.29,
+   "server_mb_max": 539,
+   "by_page": {
+    "chat": {
+     "n": 9,
+     "p50_ms": 12469,
+     "p95_ms": 22414
+    },
+    "game": {
+     "n": 2,
+     "p50_ms": 40224,
+     "p95_ms": 45601
+    },
+    "home": {
+     "n": 6,
+     "p50_ms": 4370,
+     "p95_ms": 11840
+    },
+    "player": {
+     "n": 12,
+     "p50_ms": 29518,
+     "p95_ms": 33970
+    },
+    "team": {
+     "n": 8,
+     "p50_ms": 8944,
+     "p95_ms": 28239
+    },
+    "top": {
+     "n": 9,
+     "p50_ms": 13122,
+     "p95_ms": 31191
+    }
+   },
+   "statuses": {
+    "500": 1
+   }
+  },
+  {
+   "scouts": 50,
+   "seconds": 60.3,
+   "pages": 75,
+   "requests": 228,
+   "pages_per_s": 1.24,
+   "requests_per_s": 3.78,
+   "page_p50_ms": 35100,
+   "page_p95_ms": 55933,
+   "request_p50_ms": 31128,
+   "request_p95_ms": 51631,
+   "errors": 1,
+   "error_share": 0.0044,
+   "server_cpu_cores": 0.61,
+   "server_mb_max": 531,
+   "by_page": {
+    "chat": {
+     "n": 10,
+     "p50_ms": 20391,
+     "p95_ms": 57154
+    },
+    "game": {
+     "n": 8,
+     "p50_ms": 36935,
+     "p95_ms": 58892
+    },
+    "home": {
+     "n": 17,
+     "p50_ms": 27742,
+     "p95_ms": 41662
+    },
+    "player": {
+     "n": 22,
+     "p50_ms": 45957,
+     "p95_ms": 52203
+    },
+    "team": {
+     "n": 13,
+     "p50_ms": 29755,
+     "p95_ms": 39720
+    },
+    "top": {
+     "n": 5,
+     "p50_ms": 35303,
+     "p95_ms": 56237
+    }
+   },
+   "statuses": {
+    "500": 1
+   }
+  },
+  {
+   "scouts": 100,
+   "seconds": 60.1,
+   "pages": 33,
+   "requests": 121,
+   "pages_per_s": 0.55,
+   "requests_per_s": 2.01,
+   "page_p50_ms": 40181,
+   "page_p95_ms": 62797,
+   "request_p50_ms": 37932,
+   "request_p95_ms": 63107,
+   "errors": 77,
+   "error_share": 0.6364,
+   "server_cpu_cores": 0.47,
+   "server_mb_max": 550,
+   "by_page": {
+    "chat": {
+     "n": 6,
+     "p50_ms": 62717,
+     "p95_ms": 62797
+    },
+    "game": {
+     "n": 3,
+     "p50_ms": 33388,
+     "p95_ms": 44275
+    },
+    "home": {
+     "n": 4,
+     "p50_ms": 40679,
+     "p95_ms": 53867
+    },
+    "player": {
+     "n": 11,
+     "p50_ms": 55404,
+     "p95_ms": 69104
+    },
+    "team": {
+     "n": 3,
+     "p50_ms": 33376,
+     "p95_ms": 55406
+    },
+    "top": {
+     "n": 6,
+     "p50_ms": 36348,
+     "p95_ms": 62717
+    }
+   },
+   "statuses": {
+    "500": 33,
+    "ReadError": 7,
+    "ReadTimeout": 36,
+    "RemoteProtocolError": 1
+   }
+  }
+ ]
+}

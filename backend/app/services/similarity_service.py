@@ -185,6 +185,9 @@ def blended(db) -> pd.DataFrame:
             x = np.vstack([np.array([r["features"][n] for n in NAMES]) for r in own])
             z = np.vstack([standardise(x[k], r["season"]) for k, r in enumerate(own)])
             weight = np.array([decay ** seasons.index(r["season"]) * (float(r["minutes"]) / (float(r["minutes"]) + prior) if prior else 1.0) for r in own])
+            if weight.sum() <= 0:  # no minutes in the season that counts (decay 0): his latest season describes him
+                weight = np.zeros(len(own))
+                weight[min(range(len(own)), key=lambda k: seasons.index(own[k]["season"]))] = 1.0
             weight = weight / weight.sum()
             mixed_z = weight @ z
             out.append({"player_id": player, "x": weight @ x, "z": mixed_z, "overall": project_z(mixed_z[None, :], "overall")[0], "style": project_z(mixed_z[None, :], "style")[0],

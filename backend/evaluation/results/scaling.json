@@ -1,0 +1,437 @@
+{
+ "pgvector": {
+  "style_ms": 56.3,
+  "documents_ms": 60.8,
+  "round_trip_ms": 57.3
+ },
+ "vectors": [
+  {
+   "vectors": "player styles",
+   "n": 1723,
+   "dims": 32,
+   "exact_ms": 0.0171,
+   "hnsw_ef": 32,
+   "hnsw_ms": 0.0236,
+   "recall_at_10": 0.9995,
+   "hnsw_build_s": 0.07,
+   "exact_mb": 0.2,
+   "hnsw_mb": 0.7
+  },
+  {
+   "vectors": "player styles",
+   "n": 1723,
+   "dims": 32,
+   "exact_ms": 0.0171,
+   "hnsw_ef": 128,
+   "hnsw_ms": 0.0772,
+   "recall_at_10": 1.0,
+   "hnsw_build_s": 0.07,
+   "exact_mb": 0.2,
+   "hnsw_mb": 0.7
+  },
+  {
+   "vectors": "player styles",
+   "n": 14358,
+   "dims": 32,
+   "exact_ms": 0.12,
+   "hnsw_ef": 32,
+   "hnsw_ms": 0.0403,
+   "recall_at_10": 0.999,
+   "hnsw_build_s": 0.93,
+   "exact_mb": 1.8,
+   "hnsw_mb": 5.5
+  },
+  {
+   "vectors": "player styles",
+   "n": 14358,
+   "dims": 32,
+   "exact_ms": 0.12,
+   "hnsw_ef": 128,
+   "hnsw_ms": 0.2134,
+   "recall_at_10": 0.999,
+   "hnsw_build_s": 0.93,
+   "exact_mb": 1.8,
+   "hnsw_mb": 5.5
+  },
+  {
+   "vectors": "player styles",
+   "n": 100000,
+   "dims": 32,
+   "exact_ms": 1.9403,
+   "hnsw_ef": 32,
+   "hnsw_ms": 0.0479,
+   "recall_at_10": 0.9955,
+   "hnsw_build_s": 8.66,
+   "exact_mb": 12.2,
+   "hnsw_mb": 38.2
+  },
+  {
+   "vectors": "player styles",
+   "n": 100000,
+   "dims": 32,
+   "exact_ms": 1.9403,
+   "hnsw_ef": 128,
+   "hnsw_ms": 0.2328,
+   "recall_at_10": 1.0,
+   "hnsw_build_s": 8.66,
+   "exact_mb": 12.2,
+   "hnsw_mb": 38.2
+  },
+  {
+   "vectors": "player styles",
+   "n": 1000000,
+   "dims": 32,
+   "exact_ms": 16.5627,
+   "hnsw_ef": 32,
+   "hnsw_ms": 0.088,
+   "recall_at_10": 0.9935,
+   "hnsw_build_s": 132.67,
+   "exact_mb": 122.1,
+   "hnsw_mb": 381.6
+  },
+  {
+   "vectors": "player styles",
+   "n": 1000000,
+   "dims": 32,
+   "exact_ms": 16.5627,
+   "hnsw_ef": 128,
+   "hnsw_ms": 0.3469,
+   "recall_at_10": 0.9985,
+   "hnsw_build_s": 132.67,
+   "exact_mb": 122.1,
+   "hnsw_mb": 381.6
+  },
+  {
+   "vectors": "documents",
+   "n": 9384,
+   "dims": 384,
+   "exact_ms": 2.0411,
+   "hnsw_ef": 32,
+   "hnsw_ms": 0.1491,
+   "recall_at_10": 0.9625,
+   "hnsw_build_s": 1.9,
+   "exact_mb": 13.7,
+   "hnsw_mb": 16.2
+  },
+  {
+   "vectors": "documents",
+   "n": 9384,
+   "dims": 384,
+   "exact_ms": 2.0411,
+   "hnsw_ef": 128,
+   "hnsw_ms": 0.578,
+   "recall_at_10": 0.965,
+   "hnsw_build_s": 1.9,
+   "exact_mb": 13.7,
+   "hnsw_mb": 16.2
+  },
+  {
+   "vectors": "documents",
+   "n": 78200,
+   "dims": 384,
+   "exact_ms": 14.5321,
+   "hnsw_ef": 32,
+   "hnsw_ms": 0.0958,
+   "recall_at_10": 0.988,
+   "hnsw_build_s": 19.2,
+   "exact_mb": 114.6,
+   "hnsw_mb": 134.9
+  },
+  {
+   "vectors": "documents",
+   "n": 78200,
+   "dims": 384,
+   "exact_ms": 14.5321,
+   "hnsw_ef": 128,
+   "hnsw_ms": 0.347,
+   "recall_at_10": 0.988,
+   "hnsw_build_s": 19.2,
+   "exact_mb": 114.6,
+   "hnsw_mb": 134.9
+  },
+  {
+   "vectors": "documents",
+   "n": 100000,
+   "dims": 384,
+   "exact_ms": 14.5859,
+   "hnsw_ef": 32,
+   "hnsw_ms": 0.1092,
+   "recall_at_10": 0.995,
+   "hnsw_build_s": 22.73,
+   "exact_mb": 146.5,
+   "hnsw_mb": 172.4
+  },
+  {
+   "vectors": "documents",
+   "n": 100000,
+   "dims": 384,
+   "exact_ms": 14.5859,
+   "hnsw_ef": 128,
+   "hnsw_ms": 0.3308,
+   "recall_at_10": 1.0,
+   "hnsw_build_s": 22.73,
+   "exact_mb": 146.5,
+   "hnsw_mb": 172.4
+  }
+ ],
+ "statistics": [
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 1,
+   "rows": 25894,
+   "question": "leader (points per game, 58+ games)",
+   "ms": 8.89
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 1,
+   "rows": 25894,
+   "question": "a player's average",
+   "ms": 3.93
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 1,
+   "rows": 25894,
+   "question": "top three (total threes)",
+   "ms": 7.24
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 1,
+   "rows": 25894,
+   "question": "how many reached a mark (25+ ppg)",
+   "ms": 6.06
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 1,
+   "rows": 25894,
+   "question": "best single seasons (ppg, all seasons held)",
+   "ms": 8.89
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 1,
+   "rows": 25894,
+   "question": "one player's points per game each season",
+   "ms": 4.9
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 3,
+   "rows": 74987,
+   "question": "leader (points per game, 58+ games)",
+   "ms": 7.59
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 3,
+   "rows": 74987,
+   "question": "a player's average",
+   "ms": 5.87
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 3,
+   "rows": 74987,
+   "question": "top three (total threes)",
+   "ms": 6.92
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 3,
+   "rows": 74987,
+   "question": "how many reached a mark (25+ ppg)",
+   "ms": 6.03
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 3,
+   "rows": 74987,
+   "question": "best single seasons (ppg, all seasons held)",
+   "ms": 9.73
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 3,
+   "rows": 74987,
+   "question": "one player's points per game each season",
+   "ms": 5.23
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 5,
+   "rows": 123481,
+   "question": "leader (points per game, 58+ games)",
+   "ms": 8.69
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 5,
+   "rows": 123481,
+   "question": "a player's average",
+   "ms": 5.13
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 5,
+   "rows": 123481,
+   "question": "top three (total threes)",
+   "ms": 7.64
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 5,
+   "rows": 123481,
+   "question": "how many reached a mark (25+ ppg)",
+   "ms": 9.61
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 5,
+   "rows": 123481,
+   "question": "best single seasons (ppg, all seasons held)",
+   "ms": 15.04
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 5,
+   "rows": 123481,
+   "question": "one player's points per game each season",
+   "ms": 6.21
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 10,
+   "rows": 253403,
+   "question": "leader (points per game, 58+ games)",
+   "ms": 6.7
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 10,
+   "rows": 253403,
+   "question": "a player's average",
+   "ms": 6.84
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 10,
+   "rows": 253403,
+   "question": "top three (total threes)",
+   "ms": 7.95
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 10,
+   "rows": 253403,
+   "question": "how many reached a mark (25+ ppg)",
+   "ms": 6.4
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 10,
+   "rows": 253403,
+   "question": "best single seasons (ppg, all seasons held)",
+   "ms": 14.78
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 10,
+   "rows": 253403,
+   "question": "one player's points per game each season",
+   "ms": 5.89
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 23,
+   "rows": 570070,
+   "question": "leader (points per game, 58+ games)",
+   "ms": 9.65
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 23,
+   "rows": 570070,
+   "question": "a player's average",
+   "ms": 6.92
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 23,
+   "rows": 570070,
+   "question": "top three (total threes)",
+   "ms": 7.23
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 23,
+   "rows": 570070,
+   "question": "how many reached a mark (25+ ppg)",
+   "ms": 9.2
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 23,
+   "rows": 570070,
+   "question": "best single seasons (ppg, all seasons held)",
+   "ms": 19.06
+  },
+  {
+   "engine": "DuckDB (in memory)",
+   "seasons": 23,
+   "rows": 570070,
+   "question": "one player's points per game each season",
+   "ms": 6.07
+  },
+  {
+   "engine": "Postgres (Supabase, network)",
+   "seasons": 3,
+   "rows": 79358,
+   "question": "leader (points per game, 58+ games)",
+   "ms": 73.2
+  },
+  {
+   "engine": "Postgres (Supabase, network)",
+   "seasons": 3,
+   "rows": 79358,
+   "question": "a player's average",
+   "ms": 56.22
+  },
+  {
+   "engine": "Postgres (Supabase, network)",
+   "seasons": 3,
+   "rows": 79358,
+   "question": "top three (total threes)",
+   "ms": 73.7
+  },
+  {
+   "engine": "Postgres (Supabase, network)",
+   "seasons": 3,
+   "rows": 79358,
+   "question": "how many reached a mark (25+ ppg)",
+   "ms": 71.75
+  },
+  {
+   "engine": "Postgres (Supabase, network)",
+   "seasons": 3,
+   "rows": 79358,
+   "question": "best single seasons (ppg, all seasons held)",
+   "ms": 86.65
+  },
+  {
+   "engine": "Postgres (Supabase, network)",
+   "seasons": 3,
+   "rows": 79358,
+   "question": "one player's points per game each season",
+   "ms": 56.7
+  }
+ ],
+ "about": {
+  "latest": "2022-23",
+  "seasons_on_disk": 23,
+  "box_mb_on_disk": 6.8,
+  "box_rows_all": 570070
+ }
+}

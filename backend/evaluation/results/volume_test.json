@@ -1,0 +1,66 @@
+{
+ "start": {
+  "database_mb": 432.2,
+  "views_mb": 4.41,
+  "users_mb": 0.66,
+  "scouts": 600,
+  "views": 14438
+ },
+ "end": {
+  "database_mb": 437.7,
+  "views_mb": 9.62,
+  "users_mb": 0.96,
+  "scouts": 600,
+  "views": 14438
+ },
+ "levels": [
+  {
+   "times": 1,
+   "database_mb": 432.2,
+   "views_mb": 4.41,
+   "users_mb": 0.66,
+   "scouts": 600,
+   "views": 14438,
+   "ms": {
+    "most viewed (30 days)": 158.2,
+    "most viewed (ever)": 72.7,
+    "trending": 76.0,
+    "users also viewed (a popular player)": 90.5,
+    "a scout's own activity": 244.5,
+    "record one view": 294.1
+   }
+  },
+  {
+   "times": 3,
+   "database_mb": 435.3,
+   "views_mb": 7.34,
+   "users_mb": 0.78,
+   "scouts": 1798,
+   "views": 42784,
+   "ms": {
+    "most viewed (30 days)": 180.1,
+    "most viewed (ever)": 98.3,
+    "trending": 89.8,
+    "users also viewed (a popular player)": 130.9,
+    "a scout's own activity": 267.4,
+    "record one view": 293.4
+   }
+  },
+  {
+   "times": 6,
+   "database_mb": 441.8,
+   "views_mb": 13.47,
+   "users_mb": 1.13,
+   "scouts": 3595,
+   "views": 86944,
+   "ms": {
+    "most viewed (30 days)": 241.2,
+    "most viewed (ever)": 132.3,
+    "trending": 109.5,
+    "users also viewed (a popular player)": 199.7,
+    "a scout's own activity": 278.2,
+    "record one view": 292.7
+   }
+  }
+ ]
+}

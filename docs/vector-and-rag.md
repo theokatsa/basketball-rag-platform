@@ -1491,3 +1491,266 @@ came out 1.6 Game Score and 1.9 points too low; Curry was projected 21.1 points 
 - **What it still cannot do.** It still projects most players in their late 30s to fall, because history says so:
   of 29 seasons since 2000-01 where a player aged 34+ scored 20+ a game, 25 were followed by a drop (2.5 points on
   average). Curry 2026-27: 23.4 points, likely range 19.7-26.6 (was 22.7).
+
+### 31.8 Older seasons for Find similar, historical comparables and replacements (2026-12-16)
+
+`data/history` now also holds every box score and shot of 2000-01 .. 2022-23 (`scripts/fetch_history_games.py`)
+and the All-Star and All-NBA selections (`scripts/fetch_awards.py`): 31 MB on this computer, not in Supabase (the
+free database is at 432 of 500 MB), used only for training.
+
+- **Find similar learns from more seasons.** `training/train_similarity_seasons.py` now also trains on the seasons
+  from 2013-14 (an older season counts half every three seasons; 32 dimensions). Finding a player's own next season
+  among everyone: 0.821 -> 0.840. With one season's description already this good, the blend of earlier seasons was
+  dropped (decay 0), so "All seasons" now describes a player by this season.
+- **Historical comparables** (`training/train_comparables.py`, player page, Similar tab): the ten players of
+  2000-01 .. 2022-23 most like him at the same age, and what became of them. A "star season" is an All-NBA or
+  All-Star season, or being his team's best player by Game Score (40+ games). How much the level counts beside the
+  style was chosen on 2021-22 (weight 2.0; Brier 0.098 against 0.134 for the base rate); on the test season 2022-23
+  (103 young players, 14 later had a star season in 2023-24 .. 2025-26) the share of comparables who became stars
+  ranks them with AUC 0.868 (Brier 0.078 against 0.117). For next season's points the comparables alone (miss 2.85)
+  are worse than "the same as this season" (2.79) and the projection (2.63), so they are shown, not used for points.
+- **Replacements** (player page, team page "Ideal replacements", `/insights/players/{id}/replacements`, and the chat,
+  31.5) and every similar-player list now keep to the same position (`style_model.shares_position`): a centre is not
+  offered as a point guard's replacement. The judge test of part 9 is unchanged by it.
+
+## 32. Gemini, the model alone, and a head-to-head comparison (2026-12-17)
+
+The €5 of Gemini credit (31.4: the free tier allows 20 requests a day) paid for the runs that had waited for credit.
+All runs use `gemini-3.5-flash-lite` with minimal thinking. GPT-4o-mini results stay as they were; these are
+separate runs under their own names.
+
+### 32.1 The third set read by Gemini
+
+`run_external.py --reader llm --name external_llm_gemini` (prompt reader-1, as for GPT-4o-mini). The third set is
+development data since 2026-11-26, so this is a comparison of two models after seeing the set, not a test result.
+
+| Third set (2024-25) | GPT-4o-mini reader | Gemini reader | Rule reader |
+|---|---|---|---|
+| Answerable: correct | 40 of 91 (44%) | 44 of 91 (48%) | 20 of 91 |
+| Should decline: declined | 118 of 137 (86%) | 135 of 137 (99%) | 38 of 137 |
+| Reader tokens | 1.10 M | 0.91 M | - |
+
+Gemini answers a little more and declines far better: two answers to questions it should have declined, against 19.
+Its weak spot is the same as GPT-4o-mini's, "who led ..." questions with conditions (23 of 54 right).
+
+### 32.2 The model alone: a baseline
+
+`evaluation/run_baseline.py` asks the language model each question with no database, no retrieval and no web
+search, and grades the answer with the same function as the platform (`run_external.grade`). The model declines by
+starting with "I can't answer". Two prompts: **cautious** (decline when not sure) and **guess** (always give the best
+guess; decline only what statistics cannot answer). Answers are cached in `results/baseline_cache.jsonl`, so a run
+can be repeated exactly.
+
+The first answers showed why a database is needed: asked about 2024-25, Gemini said the season "is ongoing" and
+declined. Its training data ends during that season.
+
+| Third set, answerable questions correct | 2024-25 | 2023-24 (`--season 2023-24`) |
+|---|---|---|
+| Model alone, cautious | 8 of 91 (it declined 76) | 17 of 91 |
+| Model alone, guess | 11 of 91 | 17 of 91 |
+| Platform, rule reader | 20 of 91 | 23 of 91 |
+| Platform, Gemini reader | 44 of 91 | 46 of 91 |
+
+`--season` runs the answer keys and the platform on another season (the season tables pinned as in `pinning.py`;
+the frozen single-season reader is unchanged, since it names no season). A key that is NULL in 2023-24 (an average
+over nobody: no player averaged a triple-double) counts as "nobody qualifies", for other seasons only.
+
+Of the cautious mode's 8 on 2024-25, 7 are "nobody qualifies" questions, where declining counts as right; on
+questions with a real answer it was right once in 84. The "should decline" column is left out on purpose: it means
+"outside this database" (careers, playoffs, other seasons), which a model answering from memory may well attempt.
+On 2023-24 the model knows the season and does better, but the third set's questions are hard for it (exact
+numbers: 0-2 of 11; "who led": 7-10 of 52).
+
+### 32.3 Head-to-head on questions both can answer
+
+To compare like with like, a new set was made in which every question is about a season the model saw in training
+and can be answered from the database: `evaluation/compare_questions.py`, 148 questions on the 2023-24 regular
+season, made by `evaluation/make_compare_set.py` before any system answered one.
+
+- Seven kinds: season leaders (18), a named player's average (35), a named player's total (20), teams (25),
+  top-three lists (15), single games (20), how many players reached a mark (15).
+- Templates and wording are fixed in the script; players, teams and statistics are drawn at random (seed 20231024,
+  players with 50+ games); a question whose answer is a tie is skipped. Every question states its qualifier (58
+  games, 300 made field goals ...), so each has one right answer.
+- No question names the season: the model alone is told "2023-24" in its instructions, the platform is pinned to it.
+- Frozen 2026-12-17 14:02 UTC, sha256 `b18b091deeb058aca795358d9b54b78e0dac0b6f56827f618649202c7fba5c8c`
+  (commit 6cec2c4); every key was read by hand against the 2023-24 season before freezing.
+
+| Comparison set (2023-24) | Model alone, cautious | Model alone, guess | Platform, rules | Platform, Gemini reader |
+|---|---|---|---|---|
+| Leaders | 13/18 | 14/18 | 13/18 | 18/18 |
+| A player's average | 26/35 | 26/35 | 34/35 | 33/35 |
+| A player's total | 7/20 | 6/20 | 20/20 | 20/20 |
+| Teams | 23/25 | 23/25 | 22/25 | 25/25 |
+| Top three | 5/15 | 4/15 | 2/15 | 14/15 |
+| Single games | 10/20 | 11/20 | 20/20 | 20/20 |
+| Reached a mark | 1/15 | 3/15 | 3/15 | 15/15 |
+| **All** | **85 (57%)** | **87 (59%)** | **114 (77%)** | **145 (98%)** |
+
+The same model that gets 59% from memory gets 98% when it only reads the question and the database calculates.
+From memory it is good at what is written about (team wins 92%, scoring leaders) and poor at what has to be counted
+(a player's totals 30%, top threes 27%, how many players reached a mark 20%). The rule reader alone fails where the
+wording varies (top threes, counts).
+
+Limits, said plainly: the questions were written from templates by the person who built the platform, and they are
+the kind of question it was built for; 98% is "on in-scope questions of these seven kinds", not on questions in
+general. The independent test is still the fourth set (part 19), to be run once at the end. GPT models were not
+compared: their training ends around October 2023, before this season, and the user chose not to add them.
+
+### 32.4 Written answers (generation) with Gemini
+
+`run_generation.py --set external --name generation_external_gemini`, on the third set's 91 answerable questions
+(the GPT-4o-mini run of 2026-11-30 ended at 0 answers when credit ran out). 57 answers were written by the model;
+the others were calculated sentences or declines.
+
+| Written answers (57) | Result |
+|---|---|
+| Every number appears in a source | 56 (98%) |
+| No number given to the wrong player or team | 53 (93%) |
+| Cites sources, none missing | 55 (96%) |
+| Right answer (as graded) | 45 (79%) |
+| Right calculated sentence made wrong by the writer | 0 of 56 |
+| Median writing time | 0.8 s, about 1,130 tokens an answer |
+
+The writer never turned a right calculated answer into a wrong one (0 of the 56 answers with a calculated
+sentence to compare); the wrong written answers come from what was calculated, not from the writing. The hand scores (faithful, complete, clear) of `generation_external_gemini_to_rate.md`
+are still to be given.
+
+### 32.5 The live chat: every question read by the model (2026-12-17)
+
+Until now some questions skipped the language model on the live site (`rag_service.rules_first`): single plays,
+stretches of the season, streaks and season comparisons, because the structured query has no field for them and
+the model tended to drop the condition. Now every question is read by the model first; for those kinds the model's
+reading (names, follow-ups, the season, whether to decline) is handed to the word-matching and play-by-play side,
+which holds the condition. When the model declines such a question as "not recorded" though the prompt says the
+play-by-play holds it, the decline is overridden (seasons, careers and the rest are still declined). A handed-over
+reading is not counted as a fallback, so it no longer carries a low-confidence warning (`_fell_back`); the
+single-season evaluations keep the old signal, so their numbers are unchanged.
+
+Also on the live site only:
+
+- **Plays across seasons** (`play_facts.answer_across`): "the 5 longest shots in all the seasons you have", "most
+  buzzer-beaters across all seasons", "comebacks over the past two seasons" count the plays of those seasons together.
+- **Closest to the buzzer**: "shots made closest to the final buzzer", "latest shots", "clutchest shots". Made field
+  goals are ranked by the time left; at the same time, shots that put the team ahead or level first. Without a
+  quarter named it is the end of the game; with "clutch", only shots when the score was within five points (the
+  NBA's clutch rule). When more shots went in at 0.0 seconds than are listed, the answer says how many.
+- **"Final buzzer" is not the Finals**: only "Finals" or "NBA Final" mean the playoffs now.
+
+The Scout page's tables were redrawn: rows tinted with the player's or team's colour, headshots and logos (hidden
+when the NBA's image server cannot be reached), medals for the top three of a ranking, a bar for the statistic, and
+a layout that fits a phone.
+
+### 32.6 Scaling: does the design hold when the data and the users grow?
+
+Three parts: **A** vector search with more vectors, **B** statistics questions with more seasons (`evaluation/scaling.py`,
+results/scaling.md), **C** more scouts using the site at once and more scouts' data (`evaluation/load_test.py`,
+`evaluation/volume_test.py`). All on the thesis laptop (8 cores, 7.5 GB RAM, no GPU) with the free Supabase plan.
+
+**A. Vector search.** Today every similar-player and document search is exact: every stored vector is compared
+(pgvector without an index). faiss's exact search (the same arithmetic) was set against an approximate index (HNSW,
+M=32) from today's vectors up to a million. The larger sizes are today's real vectors with 5% noise added (not new
+players or documents); queries are 200 other noisy copies; one thread, as one web request uses.
+
+| Vectors | Count | Exact ms/query | HNSW ms/query (ef 32) | Recall@10 | HNSW build | Memory exact / HNSW |
+|---|---|---|---|---|---|---|
+| Player styles (32 numbers) | 1,723 (today) | 0.017 | 0.024 | 1.000 | 0.1 s | 0.2 / 0.7 MB |
+| | 14,358 (about 25 seasons) | 0.12 | 0.040 | 0.999 | 0.9 s | 1.8 / 5.5 MB |
+| | 100,000 | 1.9 | 0.048 | 0.996 | 9 s | 12 / 38 MB |
+| | 1,000,000 | 16.6 | 0.088 | 0.994 | 133 s | 122 / 382 MB |
+| Documents (384 numbers) | 9,384 (today) | 2.0 | 0.15 | 0.963 | 2 s | 14 / 16 MB |
+| | 78,200 (about 25 seasons) | 14.5 | 0.10 | 0.988 | 19 s | 115 / 135 MB |
+| | 100,000 | 14.6 | 0.11 | 0.995 | 23 s | 147 / 172 MB |
+
+- **At today's size, and at 25 seasons, exact search is fine**: 0.02-15 ms, against 57 ms for a bare round trip to
+  the database (the site's similar-player search takes 56 ms in all, the document search 61 ms). The network, not
+  the search, sets the time.
+- **Exact search grows in step with the data** (ten times the vectors, about ten times the time); the approximate
+  index barely grows (0.02 -> 0.09 ms from 1,700 to a million vectors) and still finds 99.4% of the exact ten, at
+  the cost of building it (2 minutes for a million) and about three times the memory. pgvector offers the same index
+  (`create index ... using hnsw`), so the step is one line of SQL, worth taking past about 100,000 vectors.
+- Recall for today's documents is lower (96%): many documents are near-copies of each other (a player's season and
+  his per-part pages), so the tenth place is often a near-tie; a larger `ef` did not change it.
+
+**B. Statistics questions with more seasons.** The comparison set's kinds of question in DuckDB on the box scores of
+the last 1 to 23 seasons of `data/history` (2000-01 .. 2022-23; one-season questions ask about 2022-23 while the
+table holds all of them), with Supabase Postgres (three seasons) as the reference; medians of 20 runs.
+
+| Seasons held | Rows | Leader | A player's average | Top three | How many reached | Best seasons across all held |
+|---|---|---|---|---|---|---|
+| 1 | 25,894 | 8.9 ms | 3.9 | 7.2 | 6.1 | 8.9 |
+| 3 | 74,987 | 7.6 | 5.9 | 6.9 | 6.0 | 9.7 |
+| 10 | 253,403 | 6.7 | 6.8 | 8.0 | 6.4 | 14.8 |
+| 23 | 570,070 | 9.7 | 6.9 | 7.2 | 9.2 | 19.1 |
+| Postgres, 3 seasons (network) | 79,358 | 73 | 56 | 74 | 72 | 87 |
+
+- **One-season questions do not slow down with more seasons** (4-10 ms from 1 to 23 seasons); a question across all
+  seasons grows gently (9 -> 19 ms for 23 times the data). Twenty-three seasons of box scores are 6.8 MB on disk.
+- On Supabase the same questions take 56-87 ms, of which about 57 ms is the round trip: the database does them in
+  0-30 ms. So more seasons are a question of storage (the free plan's 500 MB), not of speed. A design that grows: the
+  live seasons in Postgres for the site, older seasons as Parquet read by DuckDB for history questions and training
+  (as `data/history` already is).
+
+**C1. Many scouts at once** (`evaluation/load_test.py`). Virtual scouts open pages one after another with a random
+pause (1 s on average) between pages; a page is the requests the browser makes for it, sent together: home 15%, Top
+players 15%, a player's page 35% (the player, his seasons, game logs, shots, similar players, also viewed), a team
+10%, a game and its play-by-play 10%, a chat question 15% (read by the rules: the test server ran without a language
+model, so no credit was spent and the platform, not a model provider, was measured). 1, 5, 10, 25, 50 and 100 scouts
+at once, 60 s each after a 10 s warm-up, one server process; the client ran on the same laptop.
+
+The first run found three things. Every request computed its page again, though the data only changes when a season
+is loaded (a player's seasons 0.5 s, the season totals 1.1 s, similar players 2.6 s, mostly round trips to the
+database); under load the requests then waited for one of the twelve database connections and failed after 30 s
+(225 of the errors); and similar players failed for players without minutes this season (a NaN in the answer, also
+on the live site; fixed: such a player is described by his latest season). The fix for the first two is the usual
+one, a response cache (`app/core/response_cache.py`): the answer to a data page is kept for ten minutes, keyed by its
+whole address (season and kind of games included), and when many ask for the same page at once one request computes
+it and the others wait for that answer. Nothing that depends on who asks is cached (account, chats, a scout's own
+activity, chat questions). Large answers are sent compressed (gzip), and the cache keeps them compressed.
+
+| Scouts at once | Before: pages/s | Before: page median / 95% | Before: errors | After: pages/s | After: page median / 95% | After: errors | Cache hits |
+|---|---|---|---|---|---|---|---|
+| 1 | 0.50 | 1.0 / 1.6 s | 0.9% | 0.30 | 1.7 / 4.5 s | 0 | 3% |
+| 5 | 1.69 | 1.5 / 5.1 s | 1.1% | 1.84 | 1.0 / 6.7 s | 0 | 39% |
+| 10 | 1.64 | 3.2 / 17.6 s | 0.9% | 2.83 | 0.19 / 7.4 s | 0 | 79% |
+| 25 | 0.76 | 13.1 / 40.2 s | 0.8% | 5.06 | 1.5 / 15.7 s | 0 | 80% |
+| 50 | 1.24 | 35.1 / 55.9 s | 0.4% | 5.07 | 6.6 / 18.2 s | 0 | 87% |
+| 100 | 0.55 | 40.2 / 62.8 s | 63.6% | 5.86 | 13.2 / 26.6 s | 0.4% | 90% |
+
+(results/load_test_before.md, load_test_after.md; load_test_cache_step1.md is the run in between, with pages
+compressed again on every hit.) With one scout the cache is still empty, so the first visits are as slow as before.
+
+- **Before**, one server process managed about 1.7 pages a second and broke down past five scouts at once. **After**,
+  it serves three to four times as much (5-6 pages a second) and stays without errors up to 50 scouts; at ten scouts
+  the median page takes 0.19 s.
+- **What limits it now is the one process on the laptop**: at 25 scouts and more it uses 4-4.6 cores (the chat
+  questions, about 1.5 s of calculation each, and pages not yet in the cache), and pages queue. More scouts need more
+  server processes, which this design allows: everything shared is in the database, and each process keeps its own
+  cache. This laptop could not show it: one process takes about 650 MB and less than 0.7 GB was free.
+- **In people**: a virtual scout here opens a page every one or two seconds; a person reading a page takes about
+  half a minute (an assumption, not measured). By that measure 5.5 pages a second is roughly 150 people browsing at
+  once on one process, and the 2.8 pages a second at sub-second median roughly 85.
+
+**C2. More scouts' data** (`evaluation/volume_test.py`). The 600 simulated scouts were copied up to six times (each
+copy an account with one scout's views, moved by up to 20 days), the reads that use page views were timed without the
+site's caches, and everything added was then deleted (the tables compacted; the counts back to 600 scouts and 14,438
+views, the database 429.7 MB).
+
+| Scouts | Views | Views table | Most viewed (30 days) | Most viewed (ever) | Trending | Users also viewed | A scout's activity | Record a view |
+|---|---|---|---|---|---|---|---|---|
+| 600 | 14,438 | 4.4 MB | 158 ms | 73 | 76 | 91 | 245 | 294 |
+| 1,798 | 42,784 | 7.3 MB | 180 | 98 | 90 | 131 | 267 | 293 |
+| 3,595 | 86,944 | 13.5 MB | 241 | 132 | 110 | 200 | 278 | 293 |
+
+- Six times the scouts make the reads 1.1-2.2 times slower, not six times: the tables have indexes on the player, the
+  scout and the time, and part of every time is the round trip to Supabase. Recording a view does not change (293 ms,
+  five round trips). The site keeps "most viewed" and "trending" in memory for a while, so they are not computed per
+  request.
+- A scout costs about 3 KB (24 views). 100,000 scouts would be about 300 MB: more than the free plan's 500 MB allows
+  beside the seasons, so growth of the audience is a question of the database plan, not of the design.
+
+**What this shows, and what it does not.** The data side scales: more seasons barely change the time of a question
+(B), vector search stays fast to 25 seasons and has a one-line upgrade beyond (A), and more scouts' data grows the
+audience reads slowly (C2). The serving side scales by adding processes behind the cache (C1). What was not shown: more
+than one process, a server separate from the client, and the language model under load (each chat question also
+waits 2-10 s for the model, and the provider's rate limits apply, 31.4); those are for a deployment, not this laptop.

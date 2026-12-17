@@ -2,6 +2,7 @@ import logging
 from threading import Thread
 
 from fastapi import FastAPI
+from fastapi.middleware.gzip import GZipMiddleware
 from sqlalchemy import text
 
 from app.api.routes.player_routes import router as player_router
@@ -11,6 +12,7 @@ from app.api.routes.game_routes import router as game_router
 from app.api.routes.user_routes import router as user_router
 from app.api.routes.chat_routes import router as chat_router
 from app.api.routes.season_routes import router as season_router
+from app.core.response_cache import ResponseCache
 from app.core.scope import CURRENT_SEASON, SEASONS, ScopeMiddleware, use_scope
 from app.db import SessionLocal, engine
 from app.services import aspects, feedback_service, history_service, similarity_service
@@ -19,6 +21,8 @@ from app.services.query_embedding_service import warm_up
 
 app = FastAPI(title="Basketball Analytics API")
 app.add_middleware(ScopeMiddleware)  # ?season= and ?type= of every request
+app.add_middleware(GZipMiddleware, minimum_size=2000)  # the season tables are 0.2-0.6 MB of JSON
+app.add_middleware(ResponseCache)  # outside gzip: keeps the compressed page, so a hit is not compressed again (scaling, part C)
 
 app.include_router(player_router, tags=["players"])
 app.include_router(search_router, tags=["search"])
