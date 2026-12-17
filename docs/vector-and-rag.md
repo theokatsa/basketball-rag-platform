@@ -1811,3 +1811,25 @@ Checks after the changes: 167 unit tests pass; the third set with the word-match
 answerable questions right, with the same 38 of 137 declined (`check_external_rules_20261217`); the comparison set
 with the word-matching reader is unchanged at 114 of 148 (`check_compare_rules_20261217`). The hand scores of 32.4
 stay as given: they measure the writer before these changes. Scoring a new sample would measure the new one.
+
+### 32.8 A second hand-scored sample: fresh questions on the live site (2026-12-17)
+
+To measure the writer of 32.7 without the questions it was changed for, 40 new questions were written
+(`evaluation/live_sample_questions.py`, sha256 201dcc90...978433) in the styles people use on the web: StatMuse-like
+short queries, records "in a season", single games, runs of games, a player against a team, this season's
+game-winners, judgements. Each was compared with the frozen fourth set by text similarity only, without reading it
+(two too close were replaced; the highest left is 0.69). They were answered as the live site answers them, every season held
+(`run_live_generation.py --name generation_live_20261217`).
+
+| 39 written answers (1 declined) | Result |
+|---|---|
+| Every number appears in a source | 36 (92%) |
+| No number given to the wrong player or team (automatic) | 23 (59%) |
+| Cites sources, none missing | 37 (95%) |
+| Median writing time / time a question | 1.0 s / 4.0 s |
+| Tokens | about 1,500 an answer |
+
+The automatic owner check does not fit the new answers: they name the season and the team right after a player
+("Shai Gilgeous-Alexander (2024-25, Oklahoma City Thunder): 36 steals"), and the check gives a number to the
+nearest name, so most of its 16 flags are the team's name or the "58 games" minimum, not a wrong owner. The hand
+scores of `generation_live_20261217_to_rate.md` (faithful, complete, clear) decide it; they are still to be given.
