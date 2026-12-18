@@ -19,3 +19,5 @@ backend/models/checkpoint.pt
 
 # Seasons downloaded for training, kept on this computer (scripts/ingest_season.py --local)
 data/
+docs/thesis/build/node_modules/
+docs/thesis/build/package-lock.json
